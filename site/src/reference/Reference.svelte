@@ -585,7 +585,9 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
         <td>
           The OCaml implementation of the primitive: the expression <code>e</code>, in the scope of
           the types of the language (<code>types.ml</code>), which <code>rules.ml</code> evaluates
-          once. The module of <code>{`[@@@ocaml_prims]{:kanon}`}</code> then need not define it. The
+          once. The module of <code>{`[@@@ocaml_prims]{:kanon}`}</code> then need not define it, so
+          a module whose primitives all have one needs no hand-written OCaml in any language that
+          has it; the other modules call them qualified (<code>{`Enc.smt_int z{:kanon}`}</code>). The
           bool module implements its primitives so
           (<code>{`prim v_true : TBool [@ocaml "node (Bool true) TBool"]{:kanon}`}</code>), and its
           oracle with <code>compare_t</code>, the order of the tags of the terms. Lean still defines
