@@ -210,6 +210,9 @@ type lang = {
   lean_laws : string list;
       (** [[@@@lean_laws]], in the declarations of a module: its proofs assume
           the class [Laws] of its [Prims.lean], which each language gives *)
+  no_lean_modules : string list;
+      (** [[@@@no_lean]], in the declarations of a module: each of its items is
+          [[@no_lean]] (see [Check.mark_no_lean]) *)
   lean_heartbeats : int;
       (** [[@@@lean_heartbeats n]]: the bound on the heartbeats of each
           generated proof of an arm, unless its function has one *)
@@ -251,6 +254,7 @@ let lang =
       lean_invs = [];
       node_pps = [];
       lean_laws = [];
+      no_lean_modules = [];
       lean_heartbeats = 400000;
       ocaml_types = None;
       ocaml_prims = None;

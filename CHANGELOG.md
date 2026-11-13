@@ -56,6 +56,7 @@
 - `[@no_lean]` functions call traversals like `map_children`.
 - Typed interface: functions returning untyped terms, as `raw`.
 - Type aliases: `type range = int option * int option`.
+- `[@@@no_lean]` makes every item of a module OCaml only.
 
 ### Changed
 

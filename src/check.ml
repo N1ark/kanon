@@ -2367,6 +2367,59 @@ let reject_no_lean what (attrs : attributes) =
         what)
     (find_attr "no_lean" attrs)
 
+(** [attrs], the attributes of an item whose name is at [loc], with [[@no_lean]]
+    if its module is [[@@@no_lean]]. *)
+let module_no_lean loc (attrs : attributes) =
+  match module_of_loc loc with
+  | Some m
+    when List.mem m !lang.no_lean_modules && not (has_attr "no_lean" attrs) ->
+      {
+        attr_name = { txt = "no_lean"; loc };
+        attr_payload = PStr [];
+        attr_loc = loc;
+      }
+      :: attrs
+  | _ -> attrs
+
+(** The type, node or sort [td], as if its module wrote [[@no_lean]] on it (see
+    [module_no_lean]); an alias has no attributes. *)
+let mark_no_lean_type (td : type_declaration) =
+  match td.ptype_kind with
+  | Ptype_variant [ cd ] when has_attr "node" td.ptype_attributes ->
+      let cd =
+        {
+          cd with
+          pcd_attributes = module_no_lean cd.pcd_name.loc cd.pcd_attributes;
+        }
+      in
+      { td with ptype_kind = Ptype_variant [ cd ] }
+  | _ when Option.is_some td.ptype_manifest -> td
+  | _ ->
+      {
+        td with
+        ptype_attributes = module_no_lean td.ptype_name.loc td.ptype_attributes;
+      }
+
+(** The rules of [str], each function, primitive, rule and oracle as if its
+    module wrote [[@no_lean]] on it: those that cannot be are errors, and the
+    [extend] items are as written. *)
+let mark_no_lean (str : structure) =
+  List.map
+    (fun (si : structure_item) ->
+      match si.pstr_desc with
+      | Pstr_primitive vd ->
+          let pval_attributes =
+            module_no_lean vd.pval_name.loc vd.pval_attributes
+          in
+          { si with pstr_desc = Pstr_primitive { vd with pval_attributes } }
+      | Pstr_value (r, [ vb ]) ->
+          let pvb_attributes =
+            module_no_lean vb.pvb_pat.ppat_loc vb.pvb_attributes
+          in
+          { si with pstr_desc = Pstr_value (r, [ { vb with pvb_attributes } ]) }
+      | _ -> si)
+    str
+
 (** The doc comment among [attrs], which the parser adds as [[@ocaml.doc "..."]]
     to a documented item, and the other attributes. *)
 let take_doc (attrs : attributes) =
@@ -2996,6 +3049,20 @@ let language (str : structure) =
                        lang :=
                          { !lang with lean_laws = !lang.lean_laws @ [ m ] };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "no_lean", [] ->
+                       let m =
+                         match module_of_loc a.attr_loc with
+                         | Some m -> m
+                         | None ->
+                             error a.attr_loc
+                               "[@@@@@@no_lean] is only for a module"
+                       in
+                       lang :=
+                         {
+                           !lang with
+                           no_lean_modules = !lang.no_lean_modules @ [ m ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
                    | "ocaml_types", [ m ] ->
                        lang := { !lang with ocaml_types = Some m };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
@@ -3023,6 +3090,7 @@ let language (str : structure) =
                      "unsupported item in a language declaration"))
          str)
   in
+  let tds = List.map mark_no_lean_type tds in
   let ops, constants =
     List.partition
       (fun (_, (a : attribute), _) ->
@@ -5266,7 +5334,7 @@ let check_total (f : fn) =
         (String.concat ", " missing)
 
 let program (str : structure) : program =
-  let str = extend_rules (comm_fns () @ str) in
+  let str = extend_rules (comm_fns () @ mark_no_lean str) in
   (* the functions whose operators could not be replaced, which are not checked
      further *)
   let skip = ref [] in

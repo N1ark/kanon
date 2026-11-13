@@ -769,6 +769,16 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
         </td>
       </tr>
       <tr>
+        <td><code>{`[@@@no_lean]{:kanon}`}</code></td>
+        <td>
+          Every item of the module is <a href="#on-functions"><code>{`[@no_lean]{:kanon}`}</code></a>,
+          as if it were written on each <code>fn</code>, <code>prim</code> and <code>type</code> of
+          its <code>.knl</code> and <code>.kn</code>, but not its aliases: the module is OCaml only,
+          and Lean has none of it. Its rules, oracles, nodes, sorts, records and variants are then
+          errors, and its <code>extend</code> items are as written.
+        </td>
+      </tr>
+      <tr>
         <td><code>{`[@@@lean_root "R"]{:kanon}`}</code></td>
         <td>
           The namespace and directory of the Lean files of the module of the <code>.knl</code>

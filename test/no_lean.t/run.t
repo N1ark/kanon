@@ -215,3 +215,55 @@ not mention it, even in a local binding.
   === type w [@no_lean] [@lean "Unit"]
   bad.knl:5:20: type w is [@no_lean]: it has no Lean type
   [1]
+
+`[@@@no_lean]` in the declarations of a module makes each of its items
+`[@no_lean]`, as if it were written on each: its abstract types, functions and
+primitives are OCaml only, and Lean has nothing of the module.
+
+  $ cat > enc.knl <<'KN'
+  > [@@@no_lean]
+  > use "hid"
+  > type code [@ocaml "string"]
+  > type pair = code * code
+  > KN
+  $ cat > enc.kn <<'KN'
+  > prim enc_int : int -> code [@ocaml "Z.to_string"]
+  > fn encode (v : t) : pair =
+  >   match v with
+  >   | Int z -> (enc_int z, enc_int (z + 1))
+  >   | _ -> (enc_int 0, enc_int 0)
+  > fn width (v : t) : int = 2
+  > KN
+  $ echo > hid.kn
+  $ echo 'use "enc"' > l.knl
+  $ kanon ocaml out l.knl && grep "type code\|enc_encode (v" out/Generated/*.ml
+  out/Generated/rules.ml:  let enc_encode (v : t) : (code * code) =
+  out/Generated/types.ml:type code = string
+  $ kanon lean lout l.knl && grep -rl "code\|encode\|enc_int" lout
+  [1]
+
+Lean still may not use them, and the items that Lean models are errors in such
+a module.
+
+  $ echo 'fn f (x : int) : int = Enc.width (Int x)' > hid.kn
+  $ kanon ocaml out l.knl
+  ./hid.kn:1:23: fn Hid.f calls Enc.width, which is [@no_lean]
+  [1]
+  $ echo > hid.kn
+  $ for item in 'rule r : Int (n)' 'oracle o : int -> bool' 'node Foo : TInt' 'type r = { s : int }'; do
+  >   echo "=== $item"
+  >   case "$item" in
+  >   rule*|oracle*) printf '%s\n' "$item" > enc.kn;;
+  >   *) echo > enc.kn; printf '[@@@no_lean]\nuse "hid"\n%s\n' "$item" > enc.knl;;
+  >   esac
+  >   kanon ocaml out l.knl
+  > done
+  === rule r : Int (n)
+  ./enc.kn:1:5: a rule is proved in Lean and cannot be [@no_lean]: only fn, prim and abstract type items can be
+  === oracle o : int -> bool
+  ./enc.kn:1:7: an oracle is a parameter of the Lean model and cannot be [@no_lean]: only fn, prim and abstract type items can be
+  === node Foo : TInt
+  ./enc.knl:3:5: a node is part of the Lean model and cannot be [@no_lean]: only fn, prim and abstract type items can be
+  === type r = { s : int }
+  ./enc.knl:3:5: [@no_lean] applies to abstract types
+  [1]
