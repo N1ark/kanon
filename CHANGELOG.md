@@ -55,6 +55,7 @@
 - [Function values](https://n1ark.github.io/kanon/reference.html#function-values) and partial application in `[@no_lean]` functions.
 - `[@no_lean]` functions call traversals like `map_children`.
 - Typed interface: functions returning untyped terms, as `raw`.
+- Type aliases: `type range = int option * int option`.
 
 ### Changed
 

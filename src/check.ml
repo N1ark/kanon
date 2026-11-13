@@ -126,6 +126,7 @@ let ty_of_name = function
   | "unit" -> Some TUnit
   | "t" -> Some TTerm
   | "kind" -> None
+  | s when List.mem_assoc s !lang.aliases -> Some (List.assoc s !lang.aliases)
   | s when Option.is_some (find_decl s) -> Some (ty_of_decl s)
   | "nat" -> Some TInt
   | _ -> None
@@ -3034,6 +3035,11 @@ let language (str : structure) =
       (fun (td : type_declaration) -> has_attr "node" td.ptype_attributes)
       tds
   in
+  let aliases, tds =
+    List.partition
+      (fun (td : type_declaration) -> Option.is_some td.ptype_manifest)
+      tds
+  in
   let nodes =
     List.fold_left
       (fun nodes (td : type_declaration) ->
@@ -3132,6 +3138,23 @@ let language (str : structure) =
             (d, td)))
       tds
   in
+  checkpoint ();
+  (* the aliases, in order, which may name the declared types and the aliases
+     before them *)
+  List.iter
+    (fun (td : type_declaration) ->
+      ignore
+        (attempt (fun () ->
+             let name = td.ptype_name.txt and loc = td.ptype_name.loc in
+             check_attrs [] (snd (take_doc td.ptype_attributes));
+             if
+               Option.is_some (ty_of_name name)
+               || generated_type name
+               || List.mem name ocaml_predefined_types
+             then error loc "type %s is already a type" name;
+             let t = ty_of_core (Option.get td.ptype_manifest) in
+             lang := { !lang with aliases = !lang.aliases @ [ (name, t) ] })))
+    aliases;
   checkpoint ();
   (* the arities of the operators: [1], [2], ..., then n-ary *)
   let arities =

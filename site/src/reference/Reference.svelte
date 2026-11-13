@@ -49,9 +49,12 @@
       generates its rules.
     </dd>
 
-    <dt><code>type x attrs</code>, <code>type x attrs = | C of a * b | …</code>, <code>type x attrs = {"{ f : a; … }"}</code></dt>
+    <dt><code>type x attrs</code>, <code>type x attrs = | C of a * b | …</code>, <code>type x attrs = {"{ f : a; … }"}</code>, <code>type x = a</code></dt>
     <dd>
-      An abstract, variant or record type, of the arguments of nodes and of the helpers.
+      An abstract, variant or record type, of the arguments of nodes and of the helpers; or an
+      alias, <code>{`type range = int option * int option{:kanon}`}</code>, without attributes,
+      which is the type <code>a</code> wherever it is written (the generated OCaml and Lean write
+      <code>a</code>), and may name the declared types and the aliases before it.
       <code>int</code> (arbitrary precision), <code>bool</code>, <code>unit</code>, tuples,
       <code>option</code>, <code>list</code> and <code>array</code> (see <a href="#arrays">Arrays</a>)
       are built in; <code>nat</code>, in the arguments

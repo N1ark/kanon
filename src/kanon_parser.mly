@@ -312,6 +312,24 @@ documented_item:
                  ptype_loc = loc;
                };
              ] )) }
+  (* [type x = a]: an alias, the manifest of an abstract type *)
+  | TYPE x = LID attrs = list(decl_attr) EQ t = typ
+    { let loc = mkloc $loc in
+      item loc
+        (Pstr_type
+           ( Recursive,
+             [
+               {
+                 ptype_name = { txt = x; loc = mkloc $loc(x) };
+                 ptype_params = [];
+                 ptype_cstrs = [];
+                 ptype_kind = Ptype_abstract;
+                 ptype_private = Public;
+                 ptype_manifest = Some t;
+                 ptype_attributes = attrs;
+                 ptype_loc = loc;
+               };
+             ] )) }
   | INFIX op = STRING EQ e = seq_expr
     { let loc = mkloc $loc in
       declare_word_op op;

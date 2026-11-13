@@ -164,6 +164,8 @@ type law =
     operators, as declared in its [.knl] file. *)
 type lang = {
   decls : decl list;
+  aliases : (string * ty) list;
+      (** [type x = a]: the type [x] is [a], which the generated code writes *)
   constrs : constr list;
   commutative : string list;
       (** the binary operators whose operands commute, which patterns match in
@@ -234,6 +236,7 @@ let lang =
   ref
     {
       decls = [];
+      aliases = [];
       constrs = [];
       commutative = [];
       subsorts = [];

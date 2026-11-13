@@ -668,7 +668,7 @@ let analyze ctx (str : structure) : occ list =
             | Ptype_variant cds -> List.iter constructor cds
             | Ptype_record ls ->
                 List.iter (fun (l : label_declaration) -> typ l.pld_type) ls
-            | _ -> ())
+            | _ -> Option.iter typ td.ptype_manifest)
           tds
     | Pstr_eval (e, attrs) -> (
         let op =
