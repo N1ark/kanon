@@ -217,6 +217,10 @@ let fn_kind ctx f = List.assoc f ctx.kinds
 let is_oracle ctx f = List.exists (fun p -> p.pname = f && p.oracle) ctx.prims
 let is_prim ctx f = List.exists (fun p -> p.pname = f) ctx.prims
 
+(** The declared types that Lean has: not those marked [[@no_lean]], which
+    nothing that it models mentions (see [Check.program]). *)
+let lean_decls () = List.filter (fun (d : decl) -> not d.d_no_lean) !lang.decls
+
 (** The program without its [[@no_lean]] functions and primitives, which Lean
     does not see: nothing that it models calls them (see [Check.program]). *)
 let modelled (p : program) =
@@ -421,7 +425,7 @@ let compute_refs (p : program) =
   List.iter
     (fun (d : decl) ->
       List.iter (fun (_, t) -> ty (module_of_loc d.d_loc) t) d.d_fields)
-    !lang.decls;
+    (lean_decls ());
   List.iter
     (fun (t : typing) ->
       let m = module_of_loc t.t_constr.c_loc in
@@ -2136,7 +2140,7 @@ let check_types ctx =
              with [@lean \"N\"])"
             d.d_name (decl_lean_name d)
       | _ -> ())
-    !lang.decls;
+    (lean_decls ());
   List.iter
     (fun (f : fn) ->
       match module_of_name f.name with
@@ -2151,7 +2155,7 @@ let check_types ctx =
                 unsupported f.floc
                   "the function %s, a field of the record type %s of its module"
                   (plain_name f.name) d.d_name)
-            !lang.decls
+            (lean_decls ())
       | None -> ())
     ctx.fns
 
@@ -2324,7 +2328,7 @@ let module_decls m =
            ));
       out := d :: !out)
   in
-  List.iter visit !lang.decls;
+  List.iter visit (lean_decls ());
   List.filter
     (fun d -> decl_module d = Some m && not (generated_decl d))
     (List.rev !out)

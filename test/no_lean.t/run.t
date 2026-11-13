@@ -124,10 +124,10 @@ are not modelled either, and may call other `[@no_lean]` functions.
   $ grep -rl "other\|hidden" out/Generated/Kanon
   [1]
 
-Only `fn` and `prim` items can be `[@no_lean]`, and unknown attributes on
+Only `fn`, `prim` and abstract `type` items can be `[@no_lean]`, and unknown attributes on
 `fn`, `prim` and `rule` are errors.
 
-  $ for item in 'rule add : Add (v1, v2) [@no_lean]' 'oracle o : int -> int [@no_lean]' 'sort TFoo [@no_lean]' 'node Foo : TInt [@no_lean]' 'type foo [@no_lean]' 'fn f (x : int) : int [@ocaml_only] = x' 'prim q : int [@whatever]' 'rule add : Add (v1, v2) [@whatever]' 'rule add : Add (v1, v2) [@ty_only]' 'fn f (v : t) : int [@ty_only] [@no_lean] = 3'; do
+  $ for item in 'rule add : Add (v1, v2) [@no_lean]' 'oracle o : int -> int [@no_lean]' 'sort TFoo [@no_lean]' 'node Foo : TInt [@no_lean]' 'type foo [@no_lean] = { x : int }' 'fn f (x : int) : int [@ocaml_only] = x' 'prim q : int [@whatever]' 'rule add : Add (v1, v2) [@whatever]' 'rule add : Add (v1, v2) [@ty_only]' 'fn f (v : t) : int [@ty_only] [@no_lean] = 3'; do
   >   echo "=== $item"
   >   case "$item" in
   >   rule*|fn*|prim*|oracle*) printf '%s\n' "$item" > bad.kn; cp lang.knl bad.knl;;
@@ -136,15 +136,15 @@ Only `fn` and `prim` items can be `[@no_lean]`, and unknown attributes on
   >   kanon ocaml out bad.knl bad.kn
   > done
   === rule add : Add (v1, v2) [@no_lean]
-  bad.kn:1:26: a rule is proved in Lean and cannot be [@no_lean]: only fn and prim items can be
+  bad.kn:1:26: a rule is proved in Lean and cannot be [@no_lean]: only fn, prim and abstract type items can be
   === oracle o : int -> int [@no_lean]
-  bad.kn:1:24: an oracle is a parameter of the Lean model and cannot be [@no_lean]: only fn and prim items can be
+  bad.kn:1:24: an oracle is a parameter of the Lean model and cannot be [@no_lean]: only fn, prim and abstract type items can be
   === sort TFoo [@no_lean]
-  bad.knl:8:12: a sort is part of the Lean model and cannot be [@no_lean]: only fn and prim items can be
+  bad.knl:8:12: a sort is part of the Lean model and cannot be [@no_lean]: only fn, prim and abstract type items can be
   === node Foo : TInt [@no_lean]
-  bad.knl:8:18: a node is part of the Lean model and cannot be [@no_lean]: only fn and prim items can be
-  === type foo [@no_lean]
-  bad.knl:8:11: a type is part of the Lean model and cannot be [@no_lean]: only fn and prim items can be
+  bad.knl:8:18: a node is part of the Lean model and cannot be [@no_lean]: only fn, prim and abstract type items can be
+  === type foo [@no_lean] = { x : int }
+  bad.knl:8:11: [@no_lean] applies to abstract types
   === fn f (x : int) : int [@ocaml_only] = x
   bad.kn:1:23: unknown attribute [@ocaml_only]
   === prim q : int [@whatever]
@@ -156,3 +156,62 @@ Only `fn` and `prim` items can be `[@no_lean]`, and unknown attributes on
   === fn f (v : t) : int [@ty_only] [@no_lean] = 3
   $ grep -c 'let\[@inline\] bad_f' out/Generated/rules.ml
   1
+
+An abstract type marked `[@no_lean]` has no Lean type: only `[@no_lean]` items
+may mention it, and it needs no `[@lean]` (which is an error).
+
+  $ cat > hid.knl <<'KN'
+  > [@@@ocaml_prims "Prims"]
+  > sort TInt
+  > node Int of int : TInt
+  > type sexp [@ocaml "string"] [@no_lean]
+  > KN
+  $ cat > hid.kn <<'KN'
+  > prim enc : int -> sexp [@no_lean] [@ocaml "Z.to_string"]
+  > fn encode (v : t) : sexp list [@no_lean] =
+  >   match v with
+  >   | Int z -> [enc z]
+  >   | _ -> []
+  > fn lean_helper (x : int) : int = x
+  > KN
+  $ kanon ocaml out hid.knl hid.kn && grep "type sexp" out/Generated/types.ml
+  type sexp = string
+  $ kanon lean lout hid.knl hid.kn && grep -c "lean_helper" lout/Generated/Kanon/Model.lean
+  2
+  $ grep -rl "sexp\|encode" lout
+  [1]
+
+A function, a primitive, an oracle, a node, a sort or a type that Lean has may
+not mention it, even in a local binding.
+
+  $ for item in 'prim p : int -> sexp' 'oracle o : sexp -> bool' 'fn f (l : sexp list) : int = 0' 'fn f (x : int) : int = let y : sexp option = None in x'; do
+  >   echo "=== $item"
+  >   printf '%s\n' "$item" > hid.kn
+  >   kanon ocaml out hid.knl hid.kn
+  > done
+  === prim p : int -> sexp
+  hid.kn:1:5: prim Hid.p mentions the type sexp, which is [@no_lean]
+  === oracle o : sexp -> bool
+  hid.kn:1:7: oracle Hid.o mentions the type sexp, which is [@no_lean]
+  === fn f (l : sexp list) : int = 0
+  hid.kn:1:0: fn Hid.f mentions the type sexp, which is [@no_lean]
+  === fn f (x : int) : int = let y : sexp option = None in x
+  hid.kn:1:27: fn Hid.f mentions the type sexp, which is [@no_lean]
+  [1]
+  $ echo > hid.kn
+  $ for item in 'node Foo of sexp' 'sort TFoo of sexp' 'type r = { s : sexp }' 'type v = A of sexp option' 'type w [@no_lean] [@lean "Unit"]'; do
+  >   echo "=== $item"
+  >   { cat hid.knl; printf '%s\n' "$item"; } > bad.knl
+  >   kanon ocaml out bad.knl hid.kn
+  > done
+  === node Foo of sexp
+  bad.knl:5:5: node Foo mentions the type sexp, which is [@no_lean]
+  === sort TFoo of sexp
+  bad.knl:5:5: sort TFoo mentions the type sexp, which is [@no_lean]
+  === type r = { s : sexp }
+  bad.knl:5:5: type r mentions the type sexp, which is [@no_lean]
+  === type v = A of sexp option
+  bad.knl:5:9: constructor A mentions the type sexp, which is [@no_lean]
+  === type w [@no_lean] [@lean "Unit"]
+  bad.knl:5:20: type w is [@no_lean]: it has no Lean type
+  [1]

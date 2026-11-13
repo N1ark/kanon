@@ -170,6 +170,69 @@ let expect loc ~expected ty =
   if not (ty_equal expected ty) then
     error loc "type mismatch: expected %a, got %a" pp_ty expected pp_ty ty
 
+(** The [[@no_lean]] type that [ty] mentions, if any, which no item that Lean
+    has may mention. *)
+let rec hidden_ty = function
+  | TData d -> (
+      match find_decl d with Some dd when dd.d_no_lean -> Some d | _ -> None)
+  | TList t | TOption t | TArray t -> hidden_ty t
+  | TTuple l -> List.find_map hidden_ty l
+  | _ -> None
+
+(** Rejects the type [ty], at [loc], of the item [what] that Lean has, if it
+    mentions a [[@no_lean]] type. *)
+let check_lean_ty what loc ty =
+  Option.iter
+    (fun d -> error loc "%s mentions the type %s, which is [@no_lean]" what d)
+    (hidden_ty ty)
+
+(** Calls [f] on the type, and the location, of [e], of each of its
+    subexpressions and patterns, and of the parameters of its local functions.
+*)
+let rec iter_tys f (e : Syntax.expr) =
+  let go = iter_tys f in
+  let rec pat (p : Syntax.pat) =
+    f p.pty p.ploc;
+    match p.p with
+    | PAny | PVar _ | PInt _ | PBool _ | PUnit | PNone | PNil -> ()
+    | PAs (p, _) | PSome p -> pat p
+    | POr (a, b) | PComm (a, b) | PCons (a, b) ->
+        pat a;
+        pat b
+    | PTuple l | PConstr (_, l) -> List.iter pat l
+    | PRecord l -> List.iter (fun (_, p) -> pat p) l
+  in
+  f e.ety e.eloc;
+  match e.e with
+  | EVar _ | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> ()
+  | ECall (_, l) | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
+      List.iter go l
+  | ENode (a, b) | EBinop (_, a, b) | ECons (a, b) | EAssert (a, b) ->
+      go a;
+      go b
+  | ELet (p, a, b) ->
+      pat p;
+      go a;
+      go b
+  | ELetFun (_, ps, a, b) ->
+      List.iter (fun (_, t) -> f t e.eloc) ps;
+      go a;
+      go b
+  | EUnop (_, a) | ESome a | EField (a, _) -> go a
+  | EIf (a, b, c) ->
+      go a;
+      go b;
+      go c
+  | ERecord l -> List.iter (fun (_, e) -> go e) l
+  | EMatch (scruts, cases) ->
+      List.iter go scruts;
+      List.iter
+        (fun (c : Syntax.case) ->
+          pat c.pat;
+          Option.iter go c.guard;
+          go c.body)
+        cases
+
 (* ---------------------------------------------------------------- *)
 (* Environments *)
 
@@ -2218,13 +2281,15 @@ let heartbeats_arg loc n =
   | Some n when n > 0 -> n
   | _ -> error loc "[@lean_heartbeats n]: n must be a positive integer"
 
-(** [[@no_lean]] is for [fn] and [prim] items only: [what] says what the item
-    is, and why it is modelled. *)
+(** [[@no_lean]] is for [fn], [prim] and abstract [type] items only: [what] says
+    what the item is, and why it is modelled. *)
 let reject_no_lean what (attrs : attributes) =
   Option.iter
     (fun (a : attribute) ->
       error a.attr_name.loc
-        "%s and cannot be [@no_lean]: only fn and prim items can be" what)
+        "%s and cannot be [@no_lean]: only fn, prim and abstract type items \
+         can be"
+        what)
     (find_attr "no_lean" attrs)
 
 (** The doc comment among [attrs], which the parser adds as [[@ocaml.doc "..."]]
@@ -2774,7 +2839,7 @@ let generated_type name =
 
 (** A type of the language, without constructors yet. *)
 let new_decl ?(loc = Location.none) ?doc ?ocaml ?lean ?(eq = true) ?equal ?hash
-    ?pp name =
+    ?pp ?(no_lean = false) name =
   {
     d_name = name;
     d_ocaml = ocaml;
@@ -2783,6 +2848,7 @@ let new_decl ?(loc = Location.none) ?doc ?ocaml ?lean ?(eq = true) ?equal ?hash
     d_equal = equal;
     d_hash = hash;
     d_pp = pp;
+    d_no_lean = no_lean;
     d_fields = [];
     d_loc = loc;
     d_doc = doc;
@@ -2947,9 +3013,8 @@ let language (str : structure) =
         attempt (fun () ->
             let name = td.ptype_name.txt and loc = td.ptype_name.loc in
             let doc, tattrs = take_doc td.ptype_attributes in
-            reject_no_lean "a type is part of the Lean model" tattrs;
             check_attrs
-              [ "ocaml"; "lean"; "noeq"; "equal"; "hash"; "pp" ]
+              [ "ocaml"; "lean"; "noeq"; "equal"; "hash"; "pp"; "no_lean" ]
               tattrs;
             (match ty_of_name name with
             | Some (TInt | TBool | TUnit) when name <> "nat" ->
@@ -2972,14 +3037,22 @@ let language (str : structure) =
                     (fun (a : attribute) ->
                       error a.attr_name.loc "[@%s] applies to abstract types" n)
                     (find_attr n td.ptype_attributes))
-                [ "noeq"; "equal"; "hash"; "pp" ];
+                [ "noeq"; "equal"; "hash"; "pp"; "no_lean" ];
+            let no_lean = has_attr "no_lean" tattrs in
+            (if no_lean then
+               match find_attr "lean" tattrs with
+               | Some a ->
+                   error a.attr_name.loc
+                     "type %s is [@no_lean]: it has no Lean type" name
+               | None -> ());
             let attr n =
               Option.map string_attr (find_attr n td.ptype_attributes)
             in
             let d =
               new_decl ~loc ?doc ?ocaml:(attr "ocaml") ?lean:(attr "lean")
                 ~eq:(not (has_attr "noeq" td.ptype_attributes))
-                ?equal:(attr "equal") ?hash:(attr "hash") ?pp:(attr "pp") name
+                ?equal:(attr "equal") ?hash:(attr "hash") ?pp:(attr "pp")
+                ~no_lean name
             in
             lang := { !lang with decls = !lang.decls @ [ d ] };
             (d, td)))
@@ -3207,7 +3280,29 @@ let language (str : structure) =
                    c))
       | _ -> ())
     !lang.commutative;
-  List.iter (fun l -> ignore (attempt (fun () -> check_law l))) !lang.laws
+  List.iter (fun l -> ignore (attempt (fun () -> check_law l))) !lang.laws;
+  (* Lean has the nodes, the sorts and the types that are not [@no_lean] *)
+  List.iter
+    (fun (c : constr) ->
+      let what =
+        match c.c_res with
+        | TKind -> "node " ^ c.c_name
+        | TSty -> "sort " ^ c.c_name
+        | _ -> "constructor " ^ c.c_name
+      in
+      List.iter
+        (fun a ->
+          ignore (attempt (fun () -> check_lean_ty what c.c_loc (arg_ty a))))
+        c.c_args)
+    !lang.constrs;
+  List.iter
+    (fun (d : decl) ->
+      List.iter
+        (fun (_, t) ->
+          ignore
+            (attempt (fun () -> check_lean_ty ("type " ^ d.d_name) d.d_loc t)))
+        d.d_fields)
+    !lang.decls
 
 (** The pattern of the parameter [e] of the node of an operator. *)
 let rec pat_of_param (e : expression) =
@@ -5282,6 +5377,11 @@ let program (str : structure) : program =
                     error loc "%s calls %s, which is [@no_lean]" what g)))
          () e)
   in
+  let check_tys what (e : Syntax.expr) =
+    iter_tys
+      (fun t loc -> ignore (attempt (fun () -> check_lean_ty what loc t)))
+      e
+  in
   List.iter
     (fun (f : fn) ->
       if not f.no_lean then (
@@ -5290,9 +5390,23 @@ let program (str : structure) : program =
             (if Option.is_some f.spec then "rule" else "fn")
             f.name
         in
+        List.iter
+          (fun t -> ignore (attempt (fun () -> check_lean_ty what f.floc t)))
+          (f.ret :: List.map snd f.params);
         Option.iter (check_calls what) f.spec;
-        check_calls what f.body))
+        check_calls what f.body;
+        check_tys what f.body))
     fns;
+  List.iter
+    (fun (q : prim) ->
+      if not q.pno_lean then
+        let what =
+          Printf.sprintf "%s %s" (if q.oracle then "oracle" else "prim") q.pname
+        in
+        List.iter
+          (fun t -> ignore (attempt (fun () -> check_lean_ty what q.ploc t)))
+          (q.pret :: q.pargs))
+    prims;
   List.iter
     (fun (_, (t : typing)) ->
       let what = Printf.sprintf "the typing of %s" t.t_constr.c_name in

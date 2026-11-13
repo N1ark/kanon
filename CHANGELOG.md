@@ -51,6 +51,7 @@
 - Close lemmas `P` and `¬P` prove `decide P = true` and `false`.
 - `kanon_clean` clears `True` and repeated hypotheses, after `kanon_sem_core`.
 - Lemma attributes like `kanon_close_lemma` may be `scoped` or `local`.
+- `[@no_lean]` on abstract types: OCaml only, absent from Lean.
 
 ### Changed
 

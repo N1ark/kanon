@@ -354,7 +354,8 @@
           The Lean type, if it is not the Kanon name, CamelCased (<code>ext_ty</code> is
           <code>ExtTy</code>): the name of the generated record or variant, or of an existing type.
           An abstract type is defined by hand in Lean (<code>Abstract.lean</code>), unless
-          <code>{`[@lean]{:kanon}`}</code> names an existing type. The types of a module are defined
+          <code>{`[@lean]{:kanon}`}</code> names an existing type, or it is
+          <code>{`[@no_lean]{:kanon}`}</code>. The types of a module are defined
           once, under its root <code>R</code>, and named <code>R.Name</code> (see
           <a href="proving.html#data">Data types</a>).
         </td>
@@ -390,6 +391,18 @@
           <code>{`M.pp : Format.formatter -> a -> unit{:ocaml}`}</code> that prints its values, for the
           <a href="#printers">printers</a> of <code>types.ml</code>. Without it, a value of the type
           prints as <code>&lt;a&gt;</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>{`[@no_lean]{:kanon}`}</code></td>
+        <td>
+          On an abstract type: the type is OCaml only, and does not exist in the Lean files, so it
+          has no <code>{`[@lean]{:kanon}`}</code> (an error) and no hand-written Lean definition
+          (<code>{`type sexp [@ocaml "Smt.sexp"] [@no_lean]{:kanon}`}</code>). Only the
+          <code>{`[@no_lean]{:kanon}`}</code> functions and primitives may mention it: a function, a
+          rule, a primitive or an oracle that Lean has, which mentions it in its signature or in its
+          body (a <code>let</code>, a pattern), is an error, and so is a node, a sort, or a record or
+          a variant type, that mentions it in an argument or a field.
         </td>
       </tr>
     </tbody>
@@ -587,7 +600,8 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
           that is modelled in Lean (any other helper or rule function, or the typing of a node) may
           not call it; a <code>{`[@no_lean]{:kanon}`}</code> helper may call anything, and the cases
           that <code>extend fn</code> adds to it are not modelled either. It cannot mark a rule
-          function, an oracle, a sort, a node or a type, which are proved or modelled.
+          function, an oracle, a sort, a node, or a record or a variant type, which are proved or
+          modelled; on an abstract type, see <a href="#on-types">above</a>.
           <code>{`[@ty_only]{:kanon}`}</code> combines with it.
         </td>
       </tr>

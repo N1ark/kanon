@@ -75,6 +75,9 @@ type decl = {
           [Hashtbl.hash] ([[@hash]]) *)
   d_pp : string option;
       (** the OCaml function that prints an abstract type ([[@pp]]) *)
+  d_no_lean : bool;
+      (** [[@no_lean]]: an abstract type that Lean does not have, which only
+          [[@no_lean]] items mention *)
   d_fields : (string * ty) list;  (** the fields of a record type, in order *)
   d_loc : Location.t;  (** of its name *)
   d_doc : string option;  (** the doc comment before [type] *)
