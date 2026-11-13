@@ -56,6 +56,7 @@ type ext [@ocaml "Ext.t"] =
   | Seq of t list
   | Pair of checked * t * t [@attr]
 type bv
+type range = int option * int option
 
 --------------------------------------------------------------------------------
 
@@ -109,7 +110,16 @@ type bv
           (attribute_name
             (identifier))))))
   (type_definition
-    (type_identifier)))
+    (type_identifier))
+  (type_definition
+    (type_identifier)
+    (tuple_type
+      (type_application
+        (type_identifier)
+        (type_identifier))
+      (type_application
+        (type_identifier)
+        (type_identifier)))))
 
 ================================================================================
 Nodes

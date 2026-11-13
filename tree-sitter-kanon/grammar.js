@@ -192,7 +192,7 @@ module.exports = grammar({
       'type',
       field('name', typeIdentifier($)),
       repeat($.attribute),
-      optional(seq('=', field('body', choice($.variant_declaration, $.record_declaration)))),
+      optional(seq('=', field('body', choice($.variant_declaration, $.record_declaration, $._type)))),
     ),
 
     variant_declaration: $ => seq(
