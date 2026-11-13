@@ -20,6 +20,9 @@ type ty =
   | TList of ty
   | TArray of ty
       (** immutable arrays, [t array]: [Iarray.t] in OCaml, [Array] in Lean *)
+  | TArrow of ty * ty
+      (** functions, [a -> b], which only [[@no_lean]] items have: OCaml
+          functions *)
 
 (** A doc comment where it cannot be attached: its location, and the message. *)
 exception Misplaced_doc of Location.t * string
@@ -36,6 +39,12 @@ let rec pp_ty ft = function
   | TOption t -> Fmt.pf ft "%a option" pp_ty t
   | TList t -> Fmt.pf ft "%a list" pp_ty t
   | TArray t -> Fmt.pf ft "%a array" pp_ty t
+  | TArrow (a, b) ->
+      let rec codomain ft = function
+        | TArrow (a, b) -> Fmt.pf ft "%a -> %a" pp_ty a codomain b
+        | t -> pp_ty ft t
+      in
+      Fmt.pf ft "(%a -> %a)" pp_ty a codomain b
 
 (** An argument of a constructor. [Small] integers are OCaml [int]s (widths,
     indices), as opposed to [Z.t]s; in Kanon both have type [int]. *)
@@ -249,9 +258,23 @@ let lang =
       laws = [];
     }
 
+(** The traversals of [[@@@traversals]] that [[@no_lean]] functions may call,
+    with their parameters and results: those of the generated OCaml (see
+    [Gen_ocaml.traversals]). *)
+let traversal_builtins =
+  [
+    ("map_children", ([ TArrow (TTerm, TTerm); TTerm ], TTerm));
+    ("exists_child", ([ TArrow (TTerm, TBool); TTerm ], TBool));
+    ("for_all_child", ([ TArrow (TTerm, TBool); TTerm ], TBool));
+    ("resimplify", ([ TTerm ], TTerm));
+    ("map_ty_children", ([ TArrow (TSty, TSty); TSty ], TSty));
+    ("exists_ty_child", ([ TArrow (TSty, TBool); TSty ], TBool));
+    ("for_all_ty_child", ([ TArrow (TSty, TBool); TSty ], TBool));
+  ]
+
 (** The names that Kanon itself provides, which no module defines and which are
-    never qualified: [type_of], the functions on arrays, the oracle [tag_le] and
-    [mk_commut_binop]. *)
+    never qualified: [type_of], the functions on arrays, the oracle [tag_le],
+    [mk_commut_binop] and the traversals. *)
 let builtin_names =
   [
     "type_of";
@@ -263,6 +286,7 @@ let builtin_names =
     "array_of_list";
     "array_to_list";
   ]
+  @ List.map fst traversal_builtins
 
 (** A name of a function, a primitive or a constant is [Module.name], the
     canonical form of the names that a module scopes ([Bitvec.add]); a built-in
@@ -311,6 +335,7 @@ let mentions target ty =
     match ty with
     | TList t | TOption t | TArray t -> go seen t
     | TTuple l -> List.exists (go seen) l
+    | TArrow (a, b) -> go seen a || go seen b
     | TData d when not (List.mem d seen) ->
         let seen = d :: seen in
         (match find_decl d with
@@ -380,8 +405,15 @@ and expr_desc =
   | ENode of expr * expr
       (** a raw node: its kind and its sort, which Kanon infers from the typing
           of the node *)
-  | ECall of string * expr list  (** global function or primitive *)
+  | ECall of string * expr list
+      (** global function or primitive, with all its arguments, or fewer in
+          [[@no_lean]] code (a partial application) *)
+  | EGlobal of string
+      (** a global function or primitive of parameters, as a value, in
+          [[@no_lean]] code *)
   | ELocalCall of string * expr list
+  | EApply of expr * expr list
+      (** the application of a function value, in [[@no_lean]] code *)
   | EUnop of unop * expr
   | EBinop of binop * expr * expr
   | EIf of expr * expr * expr
@@ -469,15 +501,18 @@ type prim = {
           the scope of the types, instead of the module of the primitives *)
 }
 
-(** Folds [f] over the calls of global functions and primitives in [e], with
-    their locations, in the order they are met (a call before its arguments). *)
+(** Folds [f] over the calls of global functions and primitives in [e] (and
+    their uses as values), with their locations, in the order they are met (a
+    call before its arguments). *)
 let rec fold_calls f acc (e : expr) =
   let go = fold_calls f in
   match e.e with
   | EVar _ | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> acc
   | ECall (g, args) -> List.fold_left go (f acc g e.eloc) args
+  | EGlobal g -> f acc g e.eloc
   | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
       List.fold_left go acc l
+  | EApply (a, l) -> List.fold_left go (go acc a) l
   | ENode (a, b) | EBinop (_, a, b) | ECons (a, b) | EAssert (a, b) ->
       go (go acc a) b
   | ELet (_, a, b) | ELetFun (_, _, a, b) -> go (go acc a) b

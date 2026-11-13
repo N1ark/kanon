@@ -52,6 +52,9 @@
 - `kanon_clean` clears `True` and repeated hypotheses, after `kanon_sem_core`.
 - Lemma attributes like `kanon_close_lemma` may be `scoped` or `local`.
 - `[@no_lean]` on abstract types: OCaml only, absent from Lean.
+- [Function values](https://n1ark.github.io/kanon/reference.html#function-values) and partial application in `[@no_lean]` functions.
+- `[@no_lean]` functions call traversals like `map_children`.
+- Typed interface: functions returning untyped terms, as `raw`.
 
 ### Changed
 

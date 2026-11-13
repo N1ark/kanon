@@ -35,11 +35,11 @@ any tags; with `[@@@traversals]`, it has the traversals:
   48:  val hash : 'a t -> int
   57:  val map_children : (raw -> raw) -> raw -> raw
   62:  val resimplify : raw -> raw
-  72:    val v_true : [> Tag.tbool ] t
-  73:    val v_false : [> Tag.tbool ] t
-  79:    val eq_untyped : _ t -> _ t -> [> Tag.tbool ] t
-  107:    val zero : [> Tag.tint ] t
-  109:    val value : _ t -> Z.t
+  73:    val v_true : [> Tag.tbool ] t
+  74:    val v_false : [> Tag.tbool ] t
+  80:    val eq_untyped : _ t -> _ t -> [> Tag.tbool ] t
+  109:    val zero : [> Tag.tint ] t
+  111:    val value : _ t -> Z.t
   $ cat > main.ml <<'ML'
   > module T = (Typed.Derived : Typed.S)
   > open T

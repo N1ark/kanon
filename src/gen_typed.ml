@@ -61,15 +61,23 @@ let is_data (d : decl) =
           !lang.constrs)
 
 (** The OCaml type of a value that is not a term, in the signature, where a term
-    nested in it has any tag. An abstract type is its [[@ocaml]] type when the
-    interface is standalone; a record or a variant is the type of [S]. *)
-let rec value_ty ft = function
-  | TTerm -> pf ft "_ t"
+    nested in it has any tag, or is [raw] in a result ([raw]) and in a function
+    type, whose terms have no tag that Kanon knows. An abstract type is its
+    [[@ocaml]] type when the interface is standalone; a record or a variant is
+    the type of [S]. *)
+let rec value_ty ?(raw = false) ft = function
+  | TTerm -> pf ft (if raw then "raw" else "_ t")
   | TSty -> pf ft "raw_ty"
-  | TTuple l -> pf ft "(%a)" (list ~sep:" * " value_ty) l
-  | TOption t -> pf ft "(%a option)" value_ty t
-  | TList t -> pf ft "(%a list)" value_ty t
-  | TArray t -> pf ft "(%a Iarray.t)" value_ty t
+  | TTuple l -> pf ft "(%a)" (list ~sep:" * " (value_ty ~raw)) l
+  | TOption t -> pf ft "(%a option)" (value_ty ~raw) t
+  | TList t -> pf ft "(%a list)" (value_ty ~raw) t
+  | TArray t -> pf ft "(%a Iarray.t)" (value_ty ~raw) t
+  | TArrow (a, b) ->
+      let rec codomain ft = function
+        | TArrow (a, b) -> pf ft "%a -> %a" (value_ty ~raw:true) a codomain b
+        | t -> value_ty ~raw:true ft t
+      in
+      pf ft "(%a -> %a)" (value_ty ~raw:true) a codomain b
   | (TKind | TData _) as t when !standalone -> (
       let d = decl_of_ty t in
       match d.d_ocaml with
@@ -223,7 +231,7 @@ let value_fn ~name ~doc params ret res =
         (fun ft ->
           match res with
           | Some c -> term ~operand:false ~t:"t" ft (Tag (tag_name c))
-          | None -> value_ty ft ret);
+          | None -> value_ty ~raw:true ft ret);
   }
 
 (** The tag types of the sorts, in the module [Tag]: one for each subsort, the
@@ -340,7 +348,7 @@ let modules (p : program) =
   List.iter
     (fun (q : prim) ->
       match split_name q.pname with
-      | Some (m, _) when q.pret_sort <> None || not (mentions TTerm q.pret) ->
+      | Some (m, _) ->
           add m (value_fn ~name:q.pname ~doc:q.pdoc q.pargs q.pret q.pret_sort)
       | _ -> ())
     p.prims;
@@ -397,7 +405,7 @@ let modules (p : program) =
     (fun (f : fn) ->
       match (f.spec, f.ret_sort, split_name f.name) with
       | None, Some res, _ -> add ~loc:f.floc (module_of f.floc) (typed_fn f res)
-      | None, None, Some (m, _) when not (mentions TTerm f.ret) ->
+      | None, None, Some (m, _) ->
           add m
             (value_fn ~name:f.name ~doc:f.fdoc (List.map snd f.params) f.ret
                None)

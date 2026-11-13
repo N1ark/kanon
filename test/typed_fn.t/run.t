@@ -70,12 +70,13 @@ asserts the sort of the result on exit, as it does for the parameters on entry.
 
 The typed interface has it, in the module of its file, with the tags of the
 sorts of its parameters, and its other parameters by their types; a function
-whose result is not annotated is not in it:
+whose result is not annotated has `raw`, a term without a tag, for result:
 
   $ kanon ocaml out lang.knl && cat out/Generated/typed.ml | grep "val \(add\|wrapping_add\|less\|plain\)\|Kanon_rules.bv_\(wrapping\|less\)"
       val add : bool -> [< Tag.tbv ] t -> [< Tag.tbv ] t -> [> Tag.tbv ] t
       val wrapping_add : [< Tag.tbv ] t -> [< Tag.tbv ] t -> [> Tag.tbv ] t
       val less : [< Tag.tbv ] t -> [< Tag.tbv ] t -> bool -> [> Tag.tbool ] t
+      val plain : _ t -> raw
 
 Lean does not model the annotation: the function is the same as without it.
 

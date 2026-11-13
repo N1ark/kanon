@@ -260,8 +260,8 @@
     </li>
     <li>
       The names that Kanon provides, <code>type_of</code>, the functions on arrays,
-      <code>tag_le</code> and <code>mk_commut_binop</code>, are never qualified, and no module can
-      define them.
+      <code>tag_le</code>, <code>mk_commut_binop</code> and the <a href="#traversals">traversals</a>,
+      are never qualified, and no module can define them.
     </li>
     <li>
       The attributes (<code>{`[@fold Int.add]{:kanon}`}</code>, <code>{`[@get size]{:kanon}`}</code>,
@@ -326,6 +326,37 @@
     <code>Len</code>, <code>Get</code>, <code>Set</code>): its OCaml is compiled and run by the
     tests, and its Lean model has no proofs, only the generated files.
   </p>
+
+  <Heading level={3} id="function-values">Function values</Heading>
+  <p>
+    In <a href="#on-functions"><code>{`[@no_lean]{:kanon}`}</code></a> functions, functions are
+    values, as in OCaml, which compiles them: their type is <code>a -> b</code>, curried
+    (<code>{`(int -> int) -> int -> int{:kanon}`}</code>), and Lean has none.
+  </p>
+  <ul>
+    <li>
+      A parameter, a result, a <code>let</code> and a primitive may have a function type, and a
+      parameter of a function type is applied like a function:
+      <code>{`fn to_range (range_of : var -> range) (v : t) : range [@no_lean] = match v with | Var x -> range_of x | …{:kanon}`}</code>.
+    </li>
+    <li>
+      A function or a primitive applied to fewer arguments than it has parameters is a function of
+      the others (<code>{`map_children (subst s) v{:kanon}`}</code>), and one whose result is a
+      function may be applied to more (<code>{`adder 1 0{:kanon}`}</code>).
+    </li>
+    <li>
+      A function, a primitive or a local function (<code>{`let f (x : t) : t = … in{:kanon}`}</code>)
+      is a value by its name: <code>{`exists_child has_var v{:kanon}`}</code>. There is no anonymous
+      function: a local function names it. The functions that Kanon compiles inline,
+      <code>type_of</code>, <code>tag_le</code>, <code>mk_commut_binop</code> and the functions on
+      arrays, are only applied to all their arguments.
+    </li>
+    <li>
+      A function, a rule, a primitive or an oracle that Lean has may not mention a function type,
+      in its signature or its body, nor do any of this; nor may a node, a sort, a record or a
+      variant. <code>=</code> is not allowed at a function type.
+    </li>
+  </ul>
 
   <Heading level={2} id="attributes">Attributes</Heading>
   <p>
@@ -601,7 +632,9 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
           Generated in OCaml (in every OCaml file), and left out of every Lean file. A function
           that is modelled in Lean (any other helper or rule function, or the typing of a node) may
           not call it; a <code>{`[@no_lean]{:kanon}`}</code> helper may call anything, and the cases
-          that <code>extend fn</code> adds to it are not modelled either. It cannot mark a rule
+          that <code>extend fn</code> adds to it are not modelled either. Only these functions
+          have <a href="#function-values">function values</a> and call the
+          <a href="#traversals">traversals</a>. It cannot mark a rule
           function, an oracle, a sort, a node, or a record or a variant type, which are proved or
           modelled; on an abstract type, see <a href="#on-types">above</a>.
           <code>{`[@ty_only]{:kanon}`}</code> combines with it.
@@ -1117,8 +1150,10 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
     <code>{`module Bitvec = struct let add = Kanon_flat.bitvec_add … end{:ocaml}`}</code> names them.
     A module of <code>Lang_rules</code> is then an alias of the functions of the group: a call of
     <code>Bitvec.add</code> is a direct call of the function, which OCaml inlines when it is small,
-    as with flat names. <code>Kanon_flat</code> is not for use, and a module cannot be named
-    <code>Kanon_flat</code>, nor <code>Z</code>, which is Zarith's, nor like the module of
+    as with flat names. The functions that call the <a href="#traversals">traversals</a> come
+    after them: they are in <code>Kanon_flat</code>, which then includes the module of the others,
+    <code>Kanon_flat_base</code>, and the traversals between the two. <code>Kanon_flat</code> is not
+    for use, and a module cannot be named <code>Kanon_flat</code>, <code>Kanon_flat_base</code>, nor <code>Z</code>, which is Zarith's, nor like the module of
     <code>{`[@@@ocaml_prims]{:kanon}`}</code>, which the tests call once they open the rules.
   </p>
   <p id="destructors">
@@ -1218,6 +1253,17 @@ let rec subst x e t =
     <li>
       The searches have no exception handler, so they compose with the host's recursion: <code>{`let rec has_var v = is_var v || exists_child has_var v{:ocaml}`}</code>.
       To leave a traversal early, the host raises its own exception.
+    </li>
+    <li>
+      <code>{`[@no_lean]{:kanon}`}</code> functions call <code>map_children</code>,
+      <code>exists_child</code>, <code>for_all_child</code>, <code>resimplify</code>,
+      <code>map_ty_children</code>, <code>exists_ty_child</code> and <code>for_all_ty_child</code>,
+      which are built in, with the types above (<code>t -> t</code> is a
+      <a href="#function-values">function type</a>), but not <code>iter_children</code>,
+      <code>iter_ty_children</code> and <code>fold_map_children</code>, which have no use in Kanon or
+      need a type variable: a simplification that rebuilds a term from its simplified children is
+      <code>{`let v' = map_children simplify v in if v' = v then resimplify v else v'{:kanon}`}</code>.
+      Without <code>{`[@@@traversals]{:kanon}`}</code>, they are an error.
     </li>
     <li>
       They are OCaml only: nothing is generated for Lean, and the typed interface has them on
@@ -1410,10 +1456,11 @@ end`}
           is trusted, as the subsorts are: the generated rules assert the sort, not the subsort;
         </li>
         <li>
-          a <code>val</code> for a <code>fn</code> or a primitive whose result has no term, of its
-          types, where a term has any tag and a sort is <code>_ ty</code>
-          (<code>{`val encode : _ t -> sexp{:ocaml}`}</code>). A function whose result has a term but
-          no annotated sort has no <code>val</code>.
+          a <code>val</code> for any other <code>fn</code> or primitive, of its types, where a
+          parameter that is a term has any tag and a sort is <code>_ ty</code>
+          (<code>{`val encode : _ t -> sexp{:ocaml}`}</code>), and the terms of its result, and those
+          of a <a href="#function-values">function type</a>, are <code>raw</code>, since Kanon knows
+          no tag of theirs: <code>{`val simplify : (raw -> bool option) -> _ t -> raw{:ocaml}`}</code>.
         </li>
       </ul>
     </li>

@@ -15,7 +15,7 @@ OCaml means what the rules say.
   > fn a (y : int) : int = let g = 10 in let g (x : int) : int = x + 1 in g
   > KN
   $ kanon ocaml out lang.knl
-  ./rules.kn:1:70: unbound variable g
+  ./rules.kn:1:70: g is a function: it needs arguments
   [1]
   $ cat > rules.kn <<'KN'
   > fn a (y : int) : int = let g (x : int) : int = x + 1 in let h (g : int) : int = g 1 in h y

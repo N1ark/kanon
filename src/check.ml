@@ -142,6 +142,7 @@ let rec ty_of_core (ct : core_type) : Syntax.ty =
   | Ptyp_constr ({ txt = Lident "option"; _ }, [ t ]) -> TOption (ty_of_core t)
   | Ptyp_constr ({ txt = Lident "array"; _ }, [ t ]) -> TArray (ty_of_core t)
   | Ptyp_tuple l -> TTuple (List.map ty_of_core l)
+  | Ptyp_arrow (Nolabel, a, b) -> TArrow (ty_of_core a, ty_of_core b)
   | _ -> error ct.ptyp_loc "unsupported type"
 
 (** Types of the arguments and result of an arrow type. *)
@@ -161,6 +162,7 @@ let rec ty_equal a b =
   | TTuple l1, TTuple l2 ->
       List.length l1 = List.length l2 && List.for_all2 ty_equal l1 l2
   | TOption a, TOption b | TList a, TList b | TArray a, TArray b -> ty_equal a b
+  | TArrow (a, b), TArrow (a', b') -> ty_equal a a' && ty_equal b b'
   | _ -> a = b
 
 (** The fields of a record type, with their types. *)
@@ -179,12 +181,23 @@ let rec hidden_ty = function
   | TTuple l -> List.find_map hidden_ty l
   | _ -> None
 
+(** Whether [ty] has a function type, which no item that Lean has may have. *)
+let rec has_arrow = function
+  | TArrow _ -> true
+  | TList t | TOption t | TArray t -> has_arrow t
+  | TTuple l -> List.exists has_arrow l
+  | _ -> false
+
 (** Rejects the type [ty], at [loc], of the item [what] that Lean has, if it
-    mentions a [[@no_lean]] type. *)
+    mentions a [[@no_lean]] type or a function type. *)
 let check_lean_ty what loc ty =
   Option.iter
     (fun d -> error loc "%s mentions the type %s, which is [@no_lean]" what d)
-    (hidden_ty ty)
+    (hidden_ty ty);
+  if has_arrow ty then
+    error loc
+      "%s mentions the function type %a, which only [@no_lean] items can" what
+      pp_ty ty
 
 (** Calls [f] on the type, and the location, of [e], of each of its
     subexpressions and patterns, and of the parameters of its local functions.
@@ -205,8 +218,10 @@ let rec iter_tys f (e : Syntax.expr) =
   f e.ety e.eloc;
   match e.e with
   | EVar _ | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> ()
+  | EGlobal _ -> ()
   | ECall (_, l) | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
       List.iter go l
+  | EApply (a, l) -> List.iter go (a :: l)
   | ENode (a, b) | EBinop (_, a, b) | ECons (a, b) | EAssert (a, b) ->
       go a;
       go b
@@ -267,6 +282,9 @@ let lookup_global env loc written =
           env.globals
       in
       match elsewhere with
+      | _ when List.mem_assoc written traversal_builtins ->
+          error loc "%s is a traversal: the language needs [@@@@@@traversals]"
+            written
       | g :: _ when not (String.contains written '.') ->
           error loc
             "unknown function %s: %s is declared in another module, write it \
@@ -838,6 +856,7 @@ let rec eq_ty = function
   | (TSty | TData _) as t -> (decl_of_ty t).d_eq
   | TTuple l -> List.for_all eq_ty l
   | TOption t | TList t | TArray t -> eq_ty t
+  | TArrow _ -> false
 
 (* ---------------------------------------------------------------- *)
 (* Desugaring of patterns
@@ -1135,6 +1154,15 @@ let rec same_expr (a : Syntax.expr) (b : Syntax.expr) =
     as many times as their sorts need them. *)
 let in_spec = ref false
 
+(** Whether the function being checked is [[@no_lean]], where functions are
+    values: partial applications, functions passed as arguments, and
+    applications of function values. *)
+let in_no_lean = ref false
+
+(** The type of the functions of parameters [args] and result [ret], curried. *)
+let rec arrow args ret =
+  match args with [] -> ret | t :: l -> TArrow (t, arrow l ret)
+
 (** Whether [e] is cheap to compute twice: it calls no function. *)
 let rec is_atom (e : Syntax.expr) =
   !in_spec
@@ -1415,6 +1443,45 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
     mk TTerm (ECall (f, pre @ args))
   in
   let is_term (a : Syntax.expr) = a.ety = TTerm in
+  (* the global function [g] as a value, in a [@no_lean] function: those that
+     Kanon compiles inline are not values *)
+  let function_value g (s : sig_) =
+    if List.mem g builtin_names && not (List.mem_assoc g traversal_builtins)
+    then error loc "%s is built in: it needs its arguments" g;
+    mk (arrow s.args s.ret) (EGlobal g)
+  in
+  (* [f] applied to [args], a function value *)
+  let rec apply (f : Syntax.expr) (args : expression list) =
+    let rec take ty args acc =
+      match (ty, args) with
+      | _, [] -> (List.rev acc, ty)
+      | TArrow (a, b), x :: rest -> take b rest (expr env ~expected:a x :: acc)
+      | _, x :: _ ->
+          error x.pexp_loc "this is an argument of a value of type %a" pp_ty ty
+    in
+    let args, ty = take f.ety args [] in
+    mk ty (EApply (f, args))
+  (* the function [f] of the signature [s], applied to [args] by [build]: to
+     fewer (a partial application) or more (an application of its result), in a
+     [@no_lean] function *)
+  and call f (s : sig_) build (args : expression list) =
+    let n = List.length s.args and k = List.length args in
+    let ret_arrow = match s.ret with TArrow _ -> true | _ -> false in
+    if k = n || (!in_no_lean && (k < n || ret_arrow)) then (
+      if
+        k < n
+        && List.mem f builtin_names
+        && not (List.mem_assoc f traversal_builtins)
+      then error loc "%s is built in: it needs its arguments" f;
+      let now = List.filteri (fun i _ -> i < n) args in
+      let later = List.filteri (fun i _ -> i >= n) args in
+      let tys = List.filteri (fun i _ -> i < k) s.args in
+      let rest = List.filteri (fun i _ -> i >= k) s.args in
+      let now = List.map2 (fun t a -> expr env ~expected:t a) tys now in
+      let head = { e = build now; ety = arrow rest s.ret; eloc = loc } in
+      if later = [] then mk head.ety head.e else apply head later)
+    else error loc "%s expects %d arguments, got %d" f n k
+  in
   match e.pexp_desc with
   | Pexp_ident { txt = Lident x; _ } when List.mem_assoc x !sort_vars ->
       let v = List.assoc x !sort_vars in
@@ -1423,13 +1490,21 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
       match List.assoc_opt x env.vars with
       | Some t -> mk t (EVar x)
       | None -> (
-          match List.assoc_opt (resolve loc x) env.globals with
-          | Some { args = []; ret } -> mk ret (ECall (resolve loc x, []))
-          | _ -> error loc "unbound variable %s" x))
+          match
+            ( List.assoc_opt x env.locals,
+              List.assoc_opt (resolve loc x) env.globals )
+          with
+          | Some s, _ when !in_no_lean -> mk (arrow s.args s.ret) (EVar x)
+          | None, Some { args = []; ret } -> mk ret (ECall (resolve loc x, []))
+          | None, Some s when !in_no_lean -> function_value (resolve loc x) s
+          | Some _, _ | None, Some _ ->
+              error loc "%s is a function: it needs arguments" x
+          | None, None -> error loc "unbound variable %s" x))
   | Pexp_ident { txt = Ldot _ as id; _ } -> (
       let q = name_of_lid id in
       match lookup_global env loc q with
       | g, { args = []; ret } -> mk ret (ECall (g, []))
+      | g, s when !in_no_lean -> function_value g s
       | _ -> error loc "%s is a function: it needs arguments" q)
   | Pexp_constant (Pconst_integer (s, None)) -> mk TInt (EInt (Z.of_string s))
   | Pexp_construct ({ txt = Lident (("true" | "false") as b); _ }, None) ->
@@ -1628,17 +1703,16 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
                     mk ret (EUnop ((if op = "not" then Not else Neg), a))
                 | _ -> value_error env loc op [ a.ety ]))
       | f, args -> (
-          let check_args (s : sig_) =
-            if List.length s.args <> List.length args then
-              error loc "%s expects %d arguments, got %d" f (List.length s.args)
-                (List.length args);
-            List.map2 (fun t a -> expr env ~expected:t a) s.args args
-          in
-          match List.assoc_opt f env.locals with
-          | Some s -> mk s.ret (ELocalCall (f, check_args s))
-          | None ->
+          match (List.assoc_opt f env.locals, List.assoc_opt f env.vars) with
+          | Some s, _ -> call f s (fun a -> ELocalCall (f, a)) args
+          | None, Some t when !in_no_lean ->
+              apply { e = EVar f; ety = t; eloc = fn_loc } args
+          | None, Some (TArrow _) ->
+              error fn_loc
+                "%s is a function value: only [@no_lean] functions apply them" f
+          | _ ->
               let g, s = lookup_global env fn_loc f in
-              mk s.ret (ECall (g, check_args s))))
+              call f s (fun a -> ECall (g, a)) args))
   | Pexp_ifthenelse (c, a, Some b) ->
       let c = expr env ~expected:TBool c in
       let a = expr env ?expected a in
@@ -4570,7 +4644,9 @@ let rec prune (e : Syntax.expr) : Syntax.expr =
     | EConstr (c, l) -> EConstr (c, List.map go l)
     | ENode (a, b) -> ENode (go a, go b)
     | ECall (f, l) -> ECall (f, List.map go l)
+    | EGlobal _ -> e.e
     | ELocalCall (f, l) -> ELocalCall (f, List.map go l)
+    | EApply (a, l) -> EApply (go a, List.map go l)
     | EUnop (o, a) -> EUnop (o, go a)
     | EBinop (o, a, b) -> EBinop (o, go a, go b)
     | EIf (a, b, c) -> EIf (go a, go b, go c)
@@ -4696,9 +4772,10 @@ let rec uses x (e : Syntax.expr) =
   let go = uses x in
   match e.e with
   | EVar y -> x = y
-  | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> false
+  | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable | EGlobal _ -> false
   | ECall (_, l) | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
       List.exists go l
+  | EApply (a, l) -> go a || List.exists go l
   | ENode (a, b)
   | EBinop (_, a, b)
   | ECons (a, b)
@@ -4865,6 +4942,7 @@ let leaf_raws () =
 (** Checks the raw function [r], in the global environment [env0]. *)
 let check_fn env0 globals r =
   atom_counter := 0;
+  in_no_lean := has_attr "no_lean" r.rattrs;
   List.iter2
     (fun (x, _) loc -> no_shadow env0 loc x)
     r.rparams
@@ -4958,6 +5036,7 @@ let check_fn env0 globals r =
   cases_mode := false;
   ordered := false;
   sort_vars := [];
+  in_no_lean := false;
   {
     name = r.rname;
     params = r.rparams;
@@ -5235,6 +5314,10 @@ let program (str : structure) : program =
     @ List.map
         (fun r -> (r.rname, { args = List.map snd r.rparams; ret = r.rret }))
         raws
+    @
+    if !lang.traversals then
+      List.map (fun (n, (args, ret)) -> (n, { args; ret })) traversal_builtins
+    else []
   in
   (* the definitions after the first of a name, at their names *)
   let defs =
@@ -5325,7 +5408,8 @@ let program (str : structure) : program =
             cases_mode := false;
             ordered := false;
             sort_vars := [];
-            in_spec := false
+            in_spec := false;
+            in_no_lean := false
           in
           let check () =
             match
@@ -5359,6 +5443,7 @@ let program (str : structure) : program =
     @ List.filter_map
         (fun (p : prim) -> if p.pno_lean then Some p.pname else None)
         prims
+    @ List.map fst traversal_builtins
   in
   List.iter
     (fun (r : raw_fn) ->
@@ -5447,4 +5532,5 @@ let reset () =
   smart_nodes := [];
   atom_counter := 0;
   in_spec := false;
+  in_no_lean := false;
   ordered := false

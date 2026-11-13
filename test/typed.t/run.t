@@ -312,6 +312,7 @@ parameter; and that of `fmod` is not a node:
       val ult_swapped : [< Tag.tbitvec ] t -> [< Tag.tbitvec ] t ->
       val lt_zero : [< Tag.tbitvec ] t -> [> Tag.tbool ] t
       val fmod : _ t -> _ t -> _ t
+      val raw_fmod : _ t -> _ t -> raw
 
 A sort and a subsort whose names differ by their case would have the same tag
 type (two sorts would have the same destructors):

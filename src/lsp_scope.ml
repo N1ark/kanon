@@ -166,10 +166,14 @@ let analyze ctx (str : structure) : occ list =
       (fun (y, b) -> if y = x && b.kind = Let_fn then Some b else None)
       env
   in
+  (* a variable, a local function as a value, or a global *)
   let ident env x loc =
     match lookup env x with
     | Some b -> add loc (Local b)
-    | None -> global loc (Value (canon loc x))
+    | None -> (
+        match lookup_fn env x with
+        | Some b -> add loc (Local b)
+        | None -> global loc (Value (canon loc x)))
   in
   let constr ?in_pattern c loc =
     if not (List.mem c builtin_constrs) then
@@ -262,9 +266,10 @@ let analyze ctx (str : structure) : occ list =
         | Some (sym, arity) -> global floc (Op (sym, arity))
         | None when List.mem f builtin_ops -> ()
         | None -> (
+            (* a local function, or a variable of a function type *)
             match lookup_fn env f with
             | Some b -> add floc (Local b)
-            | None -> global floc (Value (canon floc f))));
+            | None -> ident env f floc));
         List.iter (expr env) args
     | Pexp_apply (f, args) ->
         expr env f;

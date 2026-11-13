@@ -89,6 +89,12 @@ let rec ocaml_ty ft = function
   | TOption t -> pf ft "(%a option)" ocaml_ty t
   | TList t -> pf ft "(%a list)" ocaml_ty t
   | TArray t -> pf ft "(%a Iarray.t)" ocaml_ty t
+  | TArrow (a, b) ->
+      let rec codomain ft = function
+        | TArrow (a, b) -> pf ft "%a -> %a" ocaml_ty a codomain b
+        | t -> ocaml_ty ft t
+      in
+      pf ft "(%a -> %a)" ocaml_ty a codomain b
 
 (** The OCaml type of the argument of a constructor: a [nat] is an [int]. *)
 let ocaml_arg ft = function Small -> pf ft "int" | Arg t -> ocaml_ty ft t
@@ -259,6 +265,7 @@ let rec equal_fn ft = function
   | TOption t -> pf ft "(Stdlib.Option.equal %a)" equal_fn t
   | TList t -> pf ft "(Stdlib.List.equal %a)" equal_fn t
   | TArray t -> pf ft "(Stdlib.Iarray.equal %a)" equal_fn t
+  | TArrow _ -> invalid_arg "Gen_ocaml.equal_fn: a function type"
 
 (** [hash_combine (... (hash_combine h1 h2) ...) hn], for the hashes [l],
     printed by [pp]. *)
@@ -293,6 +300,7 @@ let rec hash_fn ft = function
   | TArray t ->
       pf ft "(Stdlib.Iarray.fold_left (fun acc x -> hash_combine acc (%a x)) 0)"
         hash_fn t
+  | TArrow _ -> invalid_arg "Gen_ocaml.hash_fn: a function type"
 
 (* ---------------------------------------------------------------- *)
 (* Patterns *)
@@ -338,9 +346,10 @@ let rec mentions x (e : expr) =
   let go = mentions x in
   match e.e with
   | EVar y -> x = y
-  | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> false
+  | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable | EGlobal _ -> false
   | ECall (_, l) | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
       List.exists go l
+  | EApply (a, l) -> go a || List.exists go l
   | ENode (a, b) | EBinop (_, a, b) | ECons (a, b) | EAssert (a, b) ->
       go a || go b
   | ELet (_, a, b) | ELetFun (_, _, a, b) -> go a || go b
@@ -383,9 +392,11 @@ type ctx = {
           instead of by their name in [Kanon_flat], [int_add] *)
 }
 
-(** The OCaml name of the function [f], as [ctx] calls it. *)
+(** The OCaml name of the function [f], as [ctx] calls it. The traversals are
+    those of the rules module. *)
 let fn_name ctx f =
-  if not ctx.public then flat_name f
+  if List.mem_assoc f traversal_builtins then f
+  else if not ctx.public then flat_name f
   else
     match split_name f with
     | Some (m, x) -> m ^ "." ^ id x
@@ -439,7 +450,12 @@ let rec expr ctx ft (e : expr) =
         else fn_name ctx f
       in
       pf ft "(%s %a)" f (list ~sep:" " expr) args
+  | EGlobal f ->
+      if List.mem f ctx.prims then
+        pf ft "%s.%s" (prims_module ()) (id (plain_name f))
+      else pf ft "%s" (fn_name ctx f)
   | ELocalCall (f, args) -> pf ft "(%s %a)" (id f) (list ~sep:" " expr) args
+  | EApply (f, args) -> pf ft "(%a %a)" expr f (list ~sep:" " expr) args
   | EUnop (Neg, a) -> pf ft "(Z.neg %a)" expr a
   | EUnop (Not, a) -> pf ft "(not %a)" expr a
   | EBinop (op, a, b) -> (
@@ -560,10 +576,12 @@ let sccs (fns : fn list) : fn list list =
 let rec weight (e : expr) =
   match e.e with
   | EVar _ | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable
-  | EConstr (_, []) ->
+  | EConstr (_, [])
+  | EGlobal _ ->
       1
   | ECall (_, l) | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
       List.fold_left (fun n e -> n + weight e) 1 l
+  | EApply (a, l) -> List.fold_left (fun n e -> n + weight e) 1 (a :: l)
   | ENode (a, b)
   | EBinop (_, a, b)
   | ECons (a, b)
@@ -815,11 +833,11 @@ let sort_makers ft =
 
 (** The module of the generated OCaml where the declaration at [loc] is: the
     Kanon module of its file (see {!Check.module_of_loc}), which may not be the
-    name of a module that the output defines, [reserved], [Kanon_flat] or
-    Zarith's [Z], which it calls. *)
+    name of a module that the output defines, [reserved], [Kanon_flat],
+    [Kanon_flat_base] or Zarith's [Z], which it calls. *)
 let module_of ?(reserved = []) (loc : Location.t) =
   let m = Option.value (Check.module_of_loc loc) ~default:"Kanon" in
-  if List.mem m ("Kanon_flat" :: "Z" :: reserved) then
+  if List.mem m ("Kanon_flat" :: "Kanon_flat_base" :: "Z" :: reserved) then
     raise
       (Check.Error
          ( loc,
@@ -1478,16 +1496,52 @@ let traversals ft =
 let program ~sources ft (p : program) =
   check_prims p;
   let groups = sccs p.fns in
+  (* the groups that call the traversals, directly or not, which come after
+     them, in [Kanon_flat], which includes the module of the others,
+     [Kanon_flat_base]: none of the functions that the traversals call, which
+     are not [@no_lean], calls them (see [Check.program]) *)
+  let after =
+    List.fold_left
+      (fun after group ->
+        let callees = List.concat_map (fun (f : fn) -> calls [] f.body) group in
+        if
+          List.exists
+            (fun g ->
+              List.mem_assoc g traversal_builtins
+              || List.exists (List.exists (fun (f : fn) -> f.name = g)) after)
+            callees
+        then after @ [ group ]
+        else after)
+      [] groups
+  in
+  let groups = List.filter (fun g -> not (List.memq g after)) groups in
   let ctx = ctx_of ~public:false p in
   let mods = module_entries ~reserved:(prims_reserved ()) p in
   check_names p;
+  let print_groups groups =
+    List.iteri
+      (fun n group ->
+        let kw =
+          match group with
+          | _ when is_recursive group -> "let rec"
+          | [ f ] when f.params <> [] && weight f.body <= 12 -> "let[@inline]"
+          | _ -> "let"
+        in
+        List.iteri
+          (fun i f ->
+            if n > 0 && i = 0 then pf ft "@ ";
+            pf ft "@ @[<hv 2>%s %a@]" (if i = 0 then kw else "and") (fn ctx) f)
+          group)
+      groups
+  in
   header ~sources ft;
   prim_sigs ft p;
   pf ft "%a@ " ocaml_doc
     "The functions of the language, in one recursive group, by their flat \
      name: the module in lowercase, an underscore, and the name. The modules \
      below are their names. Not meant to be used.";
-  pf ft "@[<v 2>module Kanon_flat = struct";
+  let first = if after = [] then "Kanon_flat" else "Kanon_flat_base" in
+  pf ft "@[<v 2>module %s = struct" first;
   List.iter
     (fun q ->
       pf ft "@ @[<hv 2>let %s : %s =@ (%s)@]@ " (flat_name q.pname)
@@ -1496,25 +1550,18 @@ let program ~sources ft (p : program) =
         (Option.get q.pocaml))
     (impl_prims p);
   sort_makers ft;
-  List.iteri
-    (fun n group ->
-      let kw =
-        match group with
-        | _ when is_recursive group -> "let rec"
-        | [ f ] when f.params <> [] && weight f.body <= 12 -> "let[@inline]"
-        | _ -> "let"
-      in
-      List.iteri
-        (fun i f ->
-          if n > 0 && i = 0 then pf ft "@ ";
-          pf ft "@ @[<hv 2>%s %a@]" (if i = 0 then kw else "and") (fn ctx) f)
-        group)
-    groups;
+  print_groups groups;
   pf ft "@]@ end@ @ ";
   if !lang.traversals then (
-    pf ft "%a@ open Kanon_flat@ @ " ocaml_doc
-      "The traversals of the terms and sorts, which are not in a module.";
+    pf ft "%a@ open %s@ @ " ocaml_doc
+      "The traversals of the terms and sorts, which are not in a module." first;
     traversals ft);
+  if after <> [] then (
+    pf ft "%a@ " ocaml_doc
+      "The functions of the language that call the traversals, after them.";
+    pf ft "@[<v 2>module Kanon_flat = struct@ include Kanon_flat_base";
+    print_groups after;
+    pf ft "@]@ end@ @ ");
   List.iter
     (fun (m, entries) ->
       pf ft "%a@ " ocaml_doc
@@ -1669,6 +1716,7 @@ let rec printer = function
          a))"
         (printer t)
   | TOption t -> Printf.sprintf "(kanon__pp_option %s)" (printer t)
+  | TArrow _ -> invalid_arg "Gen_ocaml.printer: a function type"
   | TTuple l ->
       let xs = List.mapi (fun i _ -> Printf.sprintf "a%d" (i + 1)) l in
       Printf.sprintf

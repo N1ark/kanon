@@ -1463,6 +1463,37 @@ let array_functions =
       "The list of the elements of an array." );
   ]
 
+(** The traversals that [[@no_lean]] functions call, with [[@@@traversals]]. *)
+let traversal_functions =
+  let one = "One level deep: on the direct children, not recursively." in
+  [
+    ( "map_children",
+      "map_children : (t -> t) -> t -> t",
+      "The term with `f` applied to each child, rebuilt by its smart \
+       constructor, or the term itself if no child changes. " ^ one );
+    ( "exists_child",
+      "exists_child : (t -> bool) -> t -> bool",
+      "Whether `f` holds for a child. " ^ one );
+    ( "for_all_child",
+      "for_all_child : (t -> bool) -> t -> bool",
+      "Whether `f` holds for every child. " ^ one );
+    ( "resimplify",
+      "resimplify : t -> t",
+      "The term rebuilt from its children by the smart constructor of its \
+       node, if it has one. " ^ one );
+    ( "map_ty_children",
+      "map_ty_children : (ty -> ty) -> ty -> ty",
+      "The sort with `f` applied to each child sort. " ^ one );
+    ( "exists_ty_child",
+      "exists_ty_child : (ty -> bool) -> ty -> bool",
+      "Whether `f` holds for a child sort. " ^ one );
+    ( "for_all_ty_child",
+      "for_all_ty_child : (ty -> bool) -> ty -> bool",
+      "Whether `f` holds for every child sort. " ^ one );
+  ]
+
+let builtin_functions = array_functions @ traversal_functions
+
 let array_type_doc =
   "An immutable array, `[| a; b |]`, in OCaml `Iarray.t` and in Lean `Array`. \
    `=` compares arrays element by element."
@@ -1473,9 +1504,9 @@ let hover params : Yojson.Safe.t =
   match at lang f o with
   | Some (At_local (b, _), sp) -> markdown ~range:sp f (local_hover f b)
   | Some (At_global (Some (Value x), [], _), sp)
-    when List.exists (fun (n, _, _) -> n = x) array_functions ->
+    when List.exists (fun (n, _, _) -> n = x) builtin_functions ->
       let _, signature, doc =
-        List.find (fun (n, _, _) -> n = x) array_functions
+        List.find (fun (n, _, _) -> n = x) builtin_functions
       in
       markdown ~range:sp f
         (String.concat "\n\n"
@@ -1818,7 +1849,7 @@ let completion params : Yojson.Safe.t =
     let builtins =
       List.filter_map
         (fun (n, signature, _) -> item n 3 (Some signature))
-        array_functions
+        builtin_functions
     in
     `List
       (defs

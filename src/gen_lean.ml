@@ -389,6 +389,7 @@ let compute_refs (p : program) =
             expr m' c.body)
           cases
     | EVar _ | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> ()
+    | EGlobal _ | EApply _ -> unsupported e.eloc "a function value"
   in
   let rec ty m (t : Syntax.ty) =
     match t with
@@ -681,6 +682,7 @@ let rec lean_ty ft = function
   | TOption t -> pf ft "(%s %a)" (std "Option") lean_ty t
   | TList t -> pf ft "(%s %a)" (std "List") lean_ty t
   | TArray t -> pf ft "(%s %a)" (std "Array") lean_ty t
+  | TArrow _ -> unsupported Location.none "a function type"
 
 let ty_str t = Fmt.str "%a" lean_ty t
 
@@ -992,6 +994,7 @@ let rec expr ctx ft (e : expr) =
         d.d_fields lean_ty e.ety
   | EField (e, f) -> pf ft "%a.%s" expr e (id f)
   | EAssert (_, body) -> expr ft body
+  | EGlobal _ | EApply _ -> unsupported e.eloc "a function value"
 
 (** The record of the model, for [tag_le]. *)
 and o_of_base () = "O"
@@ -1437,6 +1440,7 @@ let rec occurs ~ty_ok x (e : expr) =
   | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> false
   | ECall (_, l) | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
       List.exists go l
+  | EGlobal _ | EApply _ -> unsupported e.eloc "a function value"
   | ENode (a, b) | EBinop (_, a, b) | ECons (a, b) | EAssert (a, b) ->
       go a || go b
   | EUnop (_, a) | ESome a | EField (a, _) -> go a
@@ -2178,6 +2182,7 @@ let children (e : expr) =
   match e.e with
   | EVar _ | EInt _ | EBool _ | EUnit | ENone | ENil | EUnreachable -> []
   | ECall (_, l) | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l -> l
+  | EGlobal _ | EApply _ -> unsupported e.eloc "a function value"
   | ENode (a, b)
   | EBinop (_, a, b)
   | ECons (a, b)
@@ -3405,6 +3410,7 @@ let rec calls (e : expr) =
   | ECall (f, l) -> f :: List.concat_map calls l
   | EConstr (_, l) | ELocalCall (_, l) | ETuple l | EArray l ->
       List.concat_map calls l
+  | EGlobal _ | EApply _ -> unsupported e.eloc "a function value"
   | ENode (a, b) | EBinop (_, a, b) | ECons (a, b) | EAssert (a, b) ->
       calls a @ calls b
   | EUnop (_, a) | ESome a | EField (a, _) -> calls a
