@@ -6,7 +6,6 @@ import Generated.KanonBool.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,11 +13,9 @@ namespace PackMod
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Pack.some_.r_empty.main.ok : Pack.some_.r_empty.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Pack.some_.r_empty.main)
 
-set_option maxHeartbeats 400000 in
 theorem Pack.some_.r_default.main.ok : Pack.some_.r_default.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Pack.some_.r_default.main)
 

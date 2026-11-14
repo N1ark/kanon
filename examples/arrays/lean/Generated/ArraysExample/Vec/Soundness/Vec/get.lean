@@ -5,7 +5,6 @@ import ArraysExample.Vec.Proofs
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -13,15 +12,12 @@ namespace ArraysExample.Vec
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Vec.get.r_lit.main.ok : Vec.get.r_lit.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Vec.get.r_lit.main)
 
-set_option maxHeartbeats 400000 in
 theorem Vec.get.r_set_same.main.ok : Vec.get.r_set_same.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Vec.get.r_set_same.main)
 
-set_option maxHeartbeats 400000 in
 theorem Vec.get.r_default.main.ok : Vec.get.r_default.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Vec.get.r_default.main)
 

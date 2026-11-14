@@ -6,7 +6,6 @@ import Generated.KanonBool.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,19 +13,15 @@ namespace KanonBool
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Bool.distinct.r_small.main.ok : Bool.distinct.r_small.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.distinct.r_small.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.distinct.r_distinct.main.ok : Bool.distinct.r_distinct.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.distinct.r_distinct.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.distinct.r_not_distinct.main.ok : Bool.distinct.r_not_distinct.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.distinct.r_not_distinct.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.distinct.r_default.main.ok : Bool.distinct.r_default.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.distinct.r_default.main)
 

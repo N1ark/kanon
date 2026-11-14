@@ -274,13 +274,12 @@
           <code>kanon_comm</code> uses: the proofs of the functions of the module, and of the modules
           that use it, import them.
         </p>
-        <Code lang="lean" code={block("examples/ints/lean/Generated/IntMod/Soundness/Comm.lean", "set_option maxHeartbeats")} />
+        <Code lang="lean" code={block("examples/ints/lean/Generated/IntMod/Soundness/Comm.lean", "@[kanon_comm_lemma]")} />
 
         <Heading level={4} id="file-soundness-fn">Soundness/M/f.lean</Heading>
         <p>
           The proofs of the statements of <code>Statements/M/f.lean</code>
-          (<code>{`kanon_proof% X{:lean}`}</code>, each with its own bound on heartbeats, see
-          <a href="reference.html#floating"><code>{`[@@@lean_heartbeats]{:kanon}`}</code></a>), of the
+          (<code>{`kanon_proof% X{:lean}`}</code>), of the
           arms that only swap commutative operands (from the commutativity), and of each rule from
           its arms (<code>f.r_rule.sound</code>). It imports the statements of <code>f</code>, the
           <code>Proofs.lean</code> of the module (or its <code>Proofs/F.lean</code> files) and the

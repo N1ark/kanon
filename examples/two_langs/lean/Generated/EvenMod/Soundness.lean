@@ -5,7 +5,6 @@ import Generated.EvenMod.Soundness.Even.rem2
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 

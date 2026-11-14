@@ -6,7 +6,6 @@ import Generated.KanonBool.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,23 +13,18 @@ namespace KanonBool
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_same.main.ok : Bool.eq.r_same.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_same.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_bools.main.ok : Bool.eq.r_bools.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_bools.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_ite_ite.main.ok : Bool.eq.r_ite_ite.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_ite_ite.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_false_.main.ok : Bool.eq.r_false_.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_false_.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_false_.swap.ok : Bool.eq.r_false_.swap.Stmt := by
   intro S _ _ O hO v1 t__2
   refine Kanon.Sem.Refines.trans ?_ (Bool.eq.r_false_.main.ok O hO v1 t__2)
@@ -38,11 +32,9 @@ theorem Bool.eq.r_false_.swap.ok : Bool.eq.r_false_.swap.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.Eq.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_true_.main.ok : Bool.eq.r_true_.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_true_.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_true_.swap.ok : Bool.eq.r_true_.swap.Stmt := by
   intro S _ _ O hO v1 t__2
   refine Kanon.Sem.Refines.trans ?_ (Bool.eq.r_true_.main.ok O hO v1 t__2)
@@ -50,11 +42,9 @@ theorem Bool.eq.r_true_.swap.ok : Bool.eq.r_true_.swap.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.Eq.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_nots.main.ok : Bool.eq.r_nots.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_nots.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_default.main.ok : Bool.eq.r_default.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_default.main)
 

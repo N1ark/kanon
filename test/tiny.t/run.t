@@ -444,7 +444,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -463,7 +462,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -533,7 +531,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -603,7 +600,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -641,7 +637,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -670,7 +665,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -705,7 +699,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -750,7 +743,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -803,7 +795,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -850,7 +841,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -868,7 +858,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -876,11 +865,9 @@ The Lean statements and their proofs:
   
   open Classical Kanon
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_unit_true.main.ok : Rules.and_.r_unit_true.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.and_.r_unit_true.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_unit_true.swap.ok : Rules.and_.r_unit_true.swap.Stmt := by
     intro S _ _ O hO v2 t__3
     refine Kanon.Sem.Refines.trans ?_
@@ -889,11 +876,9 @@ The Lean statements and their proofs:
     refine Kanon.Sem.Refines.trans (Kanon.And.comm.ok ..) ?_
     kanon_congr
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_zero_false.main.ok : Rules.and_.r_zero_false.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.and_.r_zero_false.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_zero_false.swap.ok : Rules.and_.r_zero_false.swap.Stmt := by
     intro S _ _ O hO v2 t__3
     refine Kanon.Sem.Refines.trans ?_
@@ -902,15 +887,12 @@ The Lean statements and their proofs:
     refine Kanon.Sem.Refines.trans (Kanon.And.comm.ok ..) ?_
     kanon_congr
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_same.main.ok : Rules.and_.r_same.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.and_.r_same.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_not_.main.ok : Rules.and_.r_not_.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.and_.r_not_.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_not_.swap.ok : Rules.and_.r_not_.swap.Stmt := by
     intro S _ _ O hO v2 kanon__3 t__4 hg
     refine Kanon.Sem.Refines.trans ?_
@@ -919,7 +901,6 @@ The Lean statements and their proofs:
     refine Kanon.Sem.Refines.trans (Kanon.And.comm.ok ..) ?_
     kanon_congr
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.and_.r_default.main.ok : Rules.and_.r_default.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.and_.r_default.main)
   
@@ -966,7 +947,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -974,15 +954,12 @@ The Lean statements and their proofs:
   
   open Classical Kanon
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.eq.r_same.main.ok : Rules.eq.r_same.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.eq.r_same.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.eq.r_lits.main.ok : Rules.eq.r_lits.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.eq.r_lits.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.eq.r_default.main.ok : Rules.eq.r_default.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.eq.r_default.main)
   
@@ -1014,7 +991,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -1022,11 +998,9 @@ The Lean statements and their proofs:
   
   open Classical Kanon
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.lt_.r_lits.main.ok : Rules.lt_.r_lits.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.lt_.r_lits.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.lt_.r_default.main.ok : Rules.lt_.r_default.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.lt_.r_default.main)
   
@@ -1052,7 +1026,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -1060,15 +1033,12 @@ The Lean statements and their proofs:
   
   open Classical Kanon
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.not_.r_lit.main.ok : Rules.not_.r_lit.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.not_.r_lit.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.not_.r_not_not.main.ok : Rules.not_.r_not_not.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.not_.r_not_not.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.not_.r_default.main.ok : Rules.not_.r_default.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.not_.r_default.main)
   
@@ -1100,7 +1070,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -1108,15 +1077,12 @@ The Lean statements and their proofs:
   
   open Classical Kanon
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.plus.r_lits.main.ok : Rules.plus.r_lits.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.plus.r_lits.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.plus.r_unit_zero.main.ok : Rules.plus.r_unit_zero.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.plus.r_unit_zero.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.plus.r_unit_zero.swap.ok : Rules.plus.r_unit_zero.swap.Stmt := by
     intro S _ _ O hO v2 kanon__2 t__3 hg
     refine Kanon.Sem.Refines.trans ?_
@@ -1125,7 +1091,6 @@ The Lean statements and their proofs:
     refine Kanon.Sem.Refines.trans (Kanon.Plus.comm.ok ..) ?_
     kanon_congr
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.plus.r_default.main.ok : Rules.plus.r_default.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.plus.r_default.main)
   
@@ -1158,7 +1123,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -1166,11 +1130,9 @@ The Lean statements and their proofs:
   
   open Classical Kanon
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.times.r_unit_one.main.ok : Rules.times.r_unit_one.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.times.r_unit_one.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.times.r_unit_one.swap.ok : Rules.times.r_unit_one.swap.Stmt := by
     intro S _ _ O hO v2 kanon__2 t__3 hg
     refine Kanon.Sem.Refines.trans ?_
@@ -1179,11 +1141,9 @@ The Lean statements and their proofs:
     refine Kanon.Sem.Refines.trans (Kanon.Times.comm.ok ..) ?_
     kanon_congr
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.times.r_zero_zero.main.ok : Rules.times.r_zero_zero.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.times.r_zero_zero.main)
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.times.r_zero_zero.swap.ok : Rules.times.r_zero_zero.swap.Stmt := by
     intro S _ _ O hO v2 kanon__2 t__3 hg
     refine Kanon.Sem.Refines.trans ?_
@@ -1192,7 +1152,6 @@ The Lean statements and their proofs:
     refine Kanon.Sem.Refines.trans (Kanon.Times.comm.ok ..) ?_
     kanon_congr
   
-  set_option maxHeartbeats 400000 in
   theorem Rules.times.r_default.main.ok : Rules.times.r_default.main.Stmt :=
     no_implicit_lambda% (kanon_proof% Rules.times.r_default.main)
   
@@ -1226,7 +1185,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -1243,7 +1201,6 @@ The Lean statements and their proofs:
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -1251,19 +1208,15 @@ The Lean statements and their proofs:
   
   open Classical Kanon
   
-  set_option maxHeartbeats 400000 in
   @[kanon_comm_lemma] theorem And.comm.ok : And.comm.Stmt :=
     no_implicit_lambda% (kanon_proof% And.comm)
   
-  set_option maxHeartbeats 400000 in
   @[kanon_comm_lemma] theorem Plus.comm.ok : Plus.comm.Stmt :=
     no_implicit_lambda% (kanon_proof% Plus.comm)
   
-  set_option maxHeartbeats 400000 in
   @[kanon_comm_lemma] theorem Times.comm.ok : Times.comm.Stmt :=
     no_implicit_lambda% (kanon_proof% Times.comm)
   
-  set_option maxHeartbeats 400000 in
   @[kanon_comm_lemma] theorem Eq.comm.ok : Eq.comm.Stmt :=
     no_implicit_lambda% (kanon_proof% Eq.comm)
   

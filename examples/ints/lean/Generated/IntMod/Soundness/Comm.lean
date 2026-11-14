@@ -5,7 +5,6 @@ import Generated.KanonBool.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -13,7 +12,6 @@ namespace IntMod
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 @[kanon_comm_lemma] theorem Plus.comm.ok : Plus.comm.Stmt :=
   no_implicit_lambda% (kanon_proof% Plus.comm)
 

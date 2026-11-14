@@ -74,5 +74,5 @@ condition says: the proofs are about the widths that OCaml builds.
 
   $ kanon lean lean lang.knl
   $ grep -n 'Take\|Ext' lean/Generated/Kanon/Lang.lean
-  21:  | (.Ext hi lo a3), t => ((∃ n : Int, 0 < n ∧ ty a3 = (sLang (.TBv n))) ∧ t = (sLang (.TBv ((hi - lo) + (1 : Int)))))
-  23:  | (.Take k a2), t => (∃ n : Int, 0 < k ∧ 0 < n ∧ ty a2 = (sLang (.TBv n)) ∧ k ≤ n ∧ t = (sLang (.TBv k)))
+  20:  | (.Ext hi lo a3), t => ((∃ n : Int, 0 < n ∧ ty a3 = (sLang (.TBv n))) ∧ t = (sLang (.TBv ((hi - lo) + (1 : Int)))))
+  22:  | (.Take k a2), t => (∃ n : Int, 0 < k ∧ 0 < n ∧ ty a2 = (sLang (.TBv n)) ∧ k ≤ n ∧ t = (sLang (.TBv k)))

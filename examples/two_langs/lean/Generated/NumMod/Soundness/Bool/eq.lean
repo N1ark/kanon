@@ -6,7 +6,6 @@ import Generated.NumMod.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,7 +13,6 @@ namespace NumMod
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Bool.eq.r_nums.main.ok : Bool.eq.r_nums.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.eq.r_nums.main)
 

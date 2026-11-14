@@ -318,7 +318,6 @@ stored with it and printed along the generated OCaml and Lean. A plain comment
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -392,7 +391,6 @@ stored with it and printed along the generated OCaml and Lean. A plain comment
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -428,7 +426,6 @@ stored with it and printed along the generated OCaml and Lean. A plain comment
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   
@@ -458,7 +455,6 @@ stored with it and printed along the generated OCaml and Lean. A plain comment
   set_option linter.unusedVariables false
   set_option linter.unusedSimpArgs false
   set_option linter.unusedSectionVars false
-  set_option maxHeartbeats 1000000
   
   noncomputable section
   

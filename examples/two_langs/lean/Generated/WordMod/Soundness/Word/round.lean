@@ -6,7 +6,6 @@ import Generated.KanonBool.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,15 +13,12 @@ namespace WordMod
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Word.round.r_check.main.ok : Word.round.r_check.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Word.round.r_check.main)
 
-set_option maxHeartbeats 400000 in
 theorem Word.round.r_keep.main.ok : Word.round.r_keep.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Word.round.r_keep.main)
 
-set_option maxHeartbeats 400000 in
 theorem Word.round.r_default.main.ok : Word.round.r_default.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Word.round.r_default.main)
 

@@ -668,15 +668,6 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
         </td>
       </tr>
       <tr>
-        <td><code>{`[@lean_heartbeats n]{:kanon}`}</code></td>
-        <td>a rule function, after its spec</td>
-        <td>
-          The bound on the heartbeats (Lean's <code>maxHeartbeats</code>, in thousands) of each
-          generated proof of its arms, instead of that of the language
-          (<code>{`[@@@lean_heartbeats "n"]{:kanon}`}</code>).
-        </td>
-      </tr>
-      <tr>
         <td><code>{`[@lean_proofs "F"]{:kanon}`}</code></td>
         <td>
           a rule function, after its spec, an extensible <code>fn</code>, an <code>extend</code>,
@@ -720,7 +711,7 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
   <p>
     <code>{`[@ty_only]{:kanon}`}</code> on a rule is an error, and so are the other attributes on
     <code>fn</code>, <code>prim</code> and <code>rule</code> (a rule has
-    <code>{`[@untyped]{:kanon}`}</code>, <code>{`[@lean_heartbeats n]{:kanon}`}</code> and
+    <code>{`[@untyped]{:kanon}`}</code> and
     <code>{`[@lean_proofs "F"]{:kanon}`}</code>, an extensible <code>fn</code>
     <code>{`[@lean_proofs "F"]{:kanon}`}</code>; a <code>{`[@comm]{:kanon}`}</code> node also has
     <code>{`[@lean_proofs "F"]{:kanon}`}</code>).
@@ -789,15 +780,6 @@ node BvAnd : TBitVector n -> TBitVector n -> TBitVector n [@comm] [@unit ones] [
           module, the first file, are under <code>Kanon</code>, and those of another module under
           the root of the language and its name (<code>Kanon.Int</code>). The root of the language's
           own module is that of the language.
-        </td>
-      </tr>
-      <tr>
-        <td><code>{`[@@@lean_heartbeats "n"]{:kanon}`}</code></td>
-        <td>
-          The bound on the heartbeats (Lean's <code>maxHeartbeats</code>, in thousands) of each
-          generated proof of an arm or of a law, unless its rule function has
-          <code>{`[@lean_heartbeats n]{:kanon}`}</code>: <code>400000</code> by default (twice Lean's
-          default). Each proof has its own, so that one that blows up fails fast, naming its arm.
         </td>
       </tr>
     </tbody>
@@ -1734,10 +1716,8 @@ end`}
       <code>Refinement.ite_congr</code> and <code>kanon_comm</code>.
     </li>
     <li>
-      Each generated proof of an arm (or of a law, or of a postcondition) is preceded by
-      <code>set_option maxHeartbeats n in</code>, from
-      <code>{`[@lean_heartbeats n]{:kanon}`}</code> and
-      <code>{`[@@@lean_heartbeats "n"]{:kanon}`}</code>.
+      The generated files set no <code>maxHeartbeats</code>: a project that needs a higher bound
+      sets it for all its files, in its lakefile (<code>leanOptions</code>).
     </li>
     <li>
       Subsorts are erased in the types and typings, and have a meaning in the statements only through

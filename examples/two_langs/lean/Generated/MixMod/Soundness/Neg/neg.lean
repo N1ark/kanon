@@ -6,7 +6,6 @@ import Generated.NumMod.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,7 +13,6 @@ namespace MixMod
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Neg.neg.r_rem.main.ok : Neg.neg.r_rem.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Neg.neg.r_rem.main)
 

@@ -4,6 +4,6 @@ fn negate (x : int) : int = 0 - x
 
 rule plus : Plus (v1, v2)
 
-rule neg : Neg v [@lean_heartbeats 800000] =
+rule neg : Neg v =
   | lit: Neg (Int x) -> Int (negate x)
   | twice: Neg (Neg x) -> x

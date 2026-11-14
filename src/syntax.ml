@@ -213,9 +213,6 @@ type lang = {
   no_lean_modules : string list;
       (** [[@@@no_lean]], in the declarations of a module: each of its items is
           [[@no_lean]] (see [Check.mark_no_lean]) *)
-  lean_heartbeats : int;
-      (** [[@@@lean_heartbeats n]]: the bound on the heartbeats of each
-          generated proof of an arm, unless its function has one *)
   ocaml_types : string option;
       (** [[@@@ocaml_types "M"]]: the OCaml module of the types, which the rules
           open *)
@@ -255,7 +252,6 @@ let lang =
       node_pps = [];
       lean_laws = [];
       no_lean_modules = [];
-      lean_heartbeats = 400000;
       ocaml_types = None;
       ocaml_prims = None;
       ocaml_rules = None;
@@ -474,9 +470,6 @@ type fn = {
       (** the head constructor of the sort of the result, if it is annotated
           with one: [fn f (v : t) : TBitVector n]. Such a function is typed by
           the typed interface *)
-  heartbeats : int option;
-      (** [[@lean_heartbeats n]], on a rule: the bound on the heartbeats of each
-          generated proof of its arms in Lean *)
   lean_proofs : string option;
       (** [[@lean_proofs "F"]], on a rule or an extensible helper: its proofs in
           its module of root [R] import [R/Proofs/F.lean] instead of

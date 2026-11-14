@@ -5,7 +5,6 @@ import KanonBool.Proofs
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -13,15 +12,12 @@ namespace KanonBool
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 @[kanon_comm_lemma] theorem And.comm.ok : And.comm.Stmt :=
   no_implicit_lambda% (kanon_proof% And.comm)
 
-set_option maxHeartbeats 400000 in
 @[kanon_comm_lemma] theorem Or.comm.ok : Or.comm.Stmt :=
   no_implicit_lambda% (kanon_proof% Or.comm)
 
-set_option maxHeartbeats 400000 in
 @[kanon_comm_lemma] theorem Eq.comm.ok : Eq.comm.Stmt :=
   no_implicit_lambda% (kanon_proof% Eq.comm)
 

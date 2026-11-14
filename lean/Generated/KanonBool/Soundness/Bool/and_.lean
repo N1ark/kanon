@@ -6,7 +6,6 @@ import Generated.KanonBool.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,15 +13,12 @@ namespace KanonBool
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_same.main.ok : Bool.and_.r_same.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_same.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_false_.main.ok : Bool.and_.r_false_.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_false_.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_false_.swap.ok : Bool.and_.r_false_.swap.Stmt := by
   intro S _ _ O hO v1 t__2
   refine Kanon.Sem.Refines.trans ?_ (Bool.and_.r_false_.main.ok O hO v1 t__2)
@@ -30,11 +26,9 @@ theorem Bool.and_.r_false_.swap.ok : Bool.and_.r_false_.swap.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_true_.main.ok : Bool.and_.r_true_.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_true_.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_true_.swap.ok : Bool.and_.r_true_.swap.Stmt := by
   intro S _ _ O hO v1 t__2
   refine Kanon.Sem.Refines.trans ?_ (Bool.and_.r_true_.main.ok O hO v1 t__2)
@@ -42,11 +36,9 @@ theorem Bool.and_.r_true_.swap.ok : Bool.and_.r_true_.swap.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_not.main.ok : Bool.and_.r_not.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_not.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_not.swap.ok : Bool.and_.r_not.swap.Stmt := by
   intro S _ _ O hO v2 kanon__3 t__4 hg
   refine Kanon.Sem.Refines.trans ?_
@@ -55,11 +47,9 @@ theorem Bool.and_.r_not.swap.ok : Bool.and_.r_not.swap.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_and_.main.ok : Bool.and_.r_and_.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_and_.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_and_.swap1.ok : Bool.and_.r_and_.swap1.Stmt := by
   intro S _ _ O hO v2 w__3 a t__4 hg
   have : S.Refines (KanonBool.mk (.And w__3 a) t__4)
@@ -71,7 +61,6 @@ theorem Bool.and_.r_and_.swap1.ok : Bool.and_.r_and_.swap1.Stmt := by
   simp only [KanonBool.Bool.and_.spec, Kanon.NodeEmbed.ty_inj]
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_and_.swap2.ok : Bool.and_.r_and_.swap2.Stmt := by
   intro S _ _ O hO v1 a w__3 t__4 hg
   refine Kanon.Sem.Refines.trans ?_
@@ -80,7 +69,6 @@ theorem Bool.and_.r_and_.swap2.ok : Bool.and_.r_and_.swap2.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_and_.swap1_swap2.ok : Bool.and_.r_and_.swap1_swap2.Stmt := by
   intro S _ _ O hO v1 w__3 a t__4 hg
   have : S.Refines (KanonBool.mk (.And w__3 a) t__4)
@@ -93,11 +81,9 @@ theorem Bool.and_.r_and_.swap1_swap2.ok : Bool.and_.r_and_.swap1_swap2.Stmt := b
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_or_.main.ok : Bool.and_.r_or_.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_or_.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_or_.swap1.ok : Bool.and_.r_or_.swap1.Stmt := by
   intro S _ _ O hO v2 w__3 a t__4 hg
   have : S.Refines (KanonBool.mk (.Or w__3 a) t__4)
@@ -108,7 +94,6 @@ theorem Bool.and_.r_or_.swap1.ok : Bool.and_.r_or_.swap1.Stmt := by
   simp only [KanonBool.Bool.and_.spec, Kanon.NodeEmbed.ty_inj]
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_or_.swap2.ok : Bool.and_.r_or_.swap2.Stmt := by
   intro S _ _ O hO v1 a w__3 t__4 hg
   refine Kanon.Sem.Refines.trans ?_
@@ -117,7 +102,6 @@ theorem Bool.and_.r_or_.swap2.ok : Bool.and_.r_or_.swap2.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_or_.swap1_swap2.ok : Bool.and_.r_or_.swap1_swap2.Stmt := by
   intro S _ _ O hO v1 w__3 a t__4 hg
   have : S.Refines (KanonBool.mk (.Or w__3 a) t__4)
@@ -129,11 +113,9 @@ theorem Bool.and_.r_or_.swap1_swap2.ok : Bool.and_.r_or_.swap1_swap2.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.main.ok : Bool.and_.r_eq_neq.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_eq_neq.main)
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.swap2.ok : Bool.and_.r_eq_neq.swap2.Stmt := by
   intro S _ _ O hO a x t__4 y kanon__7 t__9 hg
   have : S.Refines (KanonBool.mk (.Eq y kanon__7) t__9)
@@ -144,7 +126,6 @@ theorem Bool.and_.r_eq_neq.swap2.ok : Bool.and_.r_eq_neq.swap2.Stmt := by
   simp only [KanonBool.Bool.and_.spec, Kanon.NodeEmbed.ty_inj]
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.swap1.ok : Bool.and_.r_eq_neq.swap1.Stmt := by
   intro S _ _ O hO x a t__4 kanon__7 y t__9 hg
   have : S.Refines (KanonBool.mk (.Eq x a) t__4)
@@ -155,7 +136,6 @@ theorem Bool.and_.r_eq_neq.swap1.ok : Bool.and_.r_eq_neq.swap1.Stmt := by
   simp only [KanonBool.Bool.and_.spec, Kanon.NodeEmbed.ty_inj]
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.swap1_swap2.ok : Bool.and_.r_eq_neq.swap1_swap2.Stmt := by
   intro S _ _ O hO x a t__4 y kanon__7 t__9 hg
   have : S.Refines (KanonBool.mk (.Eq x a) t__4)
@@ -169,7 +149,6 @@ theorem Bool.and_.r_eq_neq.swap1_swap2.ok : Bool.and_.r_eq_neq.swap1_swap2.Stmt 
   simp only [KanonBool.Bool.and_.spec, Kanon.NodeEmbed.ty_inj]
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.swap3.ok : Bool.and_.r_eq_neq.swap3.Stmt := by
   intro S _ _ O hO kanon__7 y t__9 a x t__4 hg
   refine Kanon.Sem.Refines.trans ?_
@@ -178,7 +157,6 @@ theorem Bool.and_.r_eq_neq.swap3.ok : Bool.and_.r_eq_neq.swap3.Stmt := by
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.swap1_swap3.ok : Bool.and_.r_eq_neq.swap1_swap3.Stmt := by
   intro S _ _ O hO kanon__7 y t__9 x a t__4 hg
   have : S.Refines (KanonBool.mk (.Eq x a) t__4)
@@ -190,7 +168,6 @@ theorem Bool.and_.r_eq_neq.swap1_swap3.ok : Bool.and_.r_eq_neq.swap1_swap3.Stmt 
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.swap2_swap3.ok : Bool.and_.r_eq_neq.swap2_swap3.Stmt := by
   intro S _ _ O hO y kanon__7 t__9 a x t__4 hg
   have : S.Refines (KanonBool.mk (.Eq y kanon__7) t__9)
@@ -202,7 +179,6 @@ theorem Bool.and_.r_eq_neq.swap2_swap3.ok : Bool.and_.r_eq_neq.swap2_swap3.Stmt 
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_eq_neq.swap1_swap2_swap3.ok : Bool.and_.r_eq_neq.swap1_swap2_swap3.Stmt := by
   intro S _ _ O hO y kanon__7 t__9 x a t__4 hg
   have : S.Refines (KanonBool.mk (.Eq y kanon__7) t__9)
@@ -217,7 +193,6 @@ theorem Bool.and_.r_eq_neq.swap1_swap2_swap3.ok : Bool.and_.r_eq_neq.swap1_swap2
   refine Kanon.Sem.Refines.trans (KanonBool.And.comm.ok ..) ?_
   kanon_congr
 
-set_option maxHeartbeats 400000 in
 theorem Bool.and_.r_default.main.ok : Bool.and_.r_default.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Bool.and_.r_default.main)
 

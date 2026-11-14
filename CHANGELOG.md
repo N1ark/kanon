@@ -61,6 +61,7 @@
 
 ### Changed
 
+- Generated Lean sets no `maxHeartbeats`.
 - Generated code qualifies names by module: `Rules.Bitvec.add`.
 - Bool functions lose prefixes: `b_not` is `Bool.not_`.
 - The typed interface generates only the module type `S`.
@@ -90,6 +91,10 @@
 - Lean modules are named `Generated.R.X`; hand-written files stay in `R`.
 - `kanon lean --check` reports any stale file under `Generated/R`.
 - Lake libraries must list `Generated.R.+` to build generated files.
+
+### Removed
+
+- `[@lean_heartbeats n]` and `[@@@lean_heartbeats "n"]`.
 
 ### Fixed
 

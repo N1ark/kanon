@@ -29,13 +29,10 @@ under Generated/Ex/Int. See lean_generated.t for the Generated directory.
   out/Generated/Ex/Soundness.lean
   out/Generated/Ex/Syntax.lean
 
-Each generated proof of an arm has its own bound on heartbeats: that of its
-rule function ([@lean_heartbeats 800000] on neg), else that of the language
-([@@@lean_heartbeats "300000"]).
+The generated files set no bound on heartbeats.
 
-  $ cat out/Generated/Ex/Int/Soundness/*/*.lean | grep 'maxHeartbeats [0-9]* in' | sort | uniq -c
-        4 set_option maxHeartbeats 300000 in
-        3 set_option maxHeartbeats 800000 in
+  $ grep -rl maxHeartbeats out/Generated
+  [1]
 
 Lang.lean states the typing of each node, at the sorts of a language.
 
@@ -89,19 +86,12 @@ files of Ex are kept.
   Soundness.lean
   Statements
 
-The bound on heartbeats is a positive number.
-
-  $ mkdir bad && cp lang.knl int.knl bad && sed 's/800000/0/' int.kn > bad/int.kn
-  $ kanon lean out bad/lang.knl
-  bad/int.kn:7:17: [@lean_heartbeats n]: n must be a positive integer
-  [1]
-
 With [@lean_proofs "F"], the generated proofs of a function import
 Proofs/F.lean instead of Proofs.lean, so that editing another proof file does
 not rebuild them.
 
   $ mkdir split && cp lang.knl int.knl split
-  $ sed 's/\[@lean_heartbeats 800000\]/[@lean_heartbeats 800000] [@lean_proofs "Neg"]/' int.kn > split/int.kn
+  $ sed 's/^rule neg : Neg v/rule neg : Neg v [@lean_proofs "Neg"]/' int.kn > split/int.kn
   $ kanon lean out split/lang.knl
   $ grep '^import' out/Generated/Ex/Int/Soundness/Int/neg.lean out/Generated/Ex/Int/Soundness/Int/plus.lean
   out/Generated/Ex/Int/Soundness/Int/neg.lean:import Generated.Ex.Int.Statements.Int.neg
@@ -128,7 +118,7 @@ generated file imports the file of each item that it proves, or Proofs.lean.
 
 It is only for a rule, an extensible helper, an extend or a [@comm] node.
 
-  $ sed 's/^fn negate (x : int) : int/fn negate (x : int) : int [@lean_proofs "Neg"]/' int.kn > bad/int.kn
+  $ mkdir bad && cp lang.knl int.knl bad && sed 's/^fn negate (x : int) : int/fn negate (x : int) : int [@lean_proofs "Neg"]/' int.kn > bad/int.kn
   $ kanon lean out bad/lang.knl
   bad/int.kn:3:28: [@lean_proofs] is only for a rule or an extensible helper
   [1]

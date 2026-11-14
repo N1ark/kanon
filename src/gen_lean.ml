@@ -1756,8 +1756,8 @@ let lean_file ~sources r path imports body =
         pf ft
           "@ set_option linter.unusedVariables false@ set_option \
            linter.unusedSimpArgs false@ set_option linter.unusedSectionVars \
-           false@ set_option maxHeartbeats 1000000@ @ noncomputable section@ @ \
-           namespace %s@ @ open Classical Kanon@ @ "
+           false@ @ noncomputable section@ @ namespace %s@ @ open Classical \
+           Kanon@ @ "
           r;
         body ft;
         pf ft "end %s@]@." r);
@@ -1801,17 +1801,6 @@ let variables ft m =
              (fun d -> Printf.sprintf "[%s.Lang S]" (module_root d))
              (lang_mods m))
        @ laws_binders m))
-
-(** [set_option maxHeartbeats n in], before a generated proof of an arm of [f]
-    (of a law, for [None]): that of [f] ([[@lean_heartbeats n]]), or else that
-    of the language ([[@@@lean_heartbeats n]]). *)
-let heartbeats (f : fn option) ft =
-  let n =
-    match f with
-    | Some { heartbeats = Some n; _ } -> n
-    | _ -> !lang.lean_heartbeats
-  in
-  pf ft "set_option maxHeartbeats %d in@ " n
 
 (* ---------------------------------------------------------------- *)
 (* The typing of the nodes *)
@@ -3665,14 +3654,13 @@ let fn_statements_file ctx m (f : fn) =
 (** The proof of the arm [a] of the rule [r] of [f], of the module [m]: by
     [kanon_proof%], or from the arm it is derived from by commutativity. *)
 let arm_proof m ft (f : fn) r arms i (a : arm) =
-  let hb = heartbeats (Some f) in
   let derived = if preconditions f = [] then derived_from f arms a else None in
   match derived with
   | None ->
       pf ft
-        "%ttheorem %s.ok : %s.Stmt :=@   no_implicit_lambda%% (kanon_proof%% \
+        "theorem %s.ok : %s.Stmt :=@   no_implicit_lambda%% (kanon_proof%% \
          %s)@ @ "
-        hb (arm_name f r arms i) (arm_name f r arms i) (arm_name f r arms i)
+        (arm_name f r arms i) (arm_name f r arms i) (arm_name f r arms i)
   | Some (b, args, top, nested, swapped) ->
       let j =
         let rec find k = function
@@ -3692,7 +3680,7 @@ let arm_proof m ft (f : fn) r arms i (a : arm) =
       let comm (o : constr) =
         Printf.sprintf "%s.%s.comm.ok .." (constr_root o) o.c_name
       in
-      pf ft "%t@[<v 2>theorem %s.ok : %s.Stmt := by@ intro S%s O %s%a%s@ " hb
+      pf ft "@[<v 2>theorem %s.ok : %s.Stmt := by@ intro S%s O %s%a%s@ "
         (arm_name f r arms i) (arm_name f r arms i)
         (String.concat ""
            (List.map
@@ -3771,9 +3759,9 @@ let comm_soundness_file ctx m =
   List.iter
     (fun n ->
       pf ft
-        "%t@@[kanon_comm_lemma] theorem %s.comm.ok : %s.comm.Stmt :=@   \
+        "@@[kanon_comm_lemma] theorem %s.comm.ok : %s.comm.Stmt :=@   \
          no_implicit_lambda%% (kanon_proof%% %s.comm)@ @ "
-        (heartbeats None) n.gc.c_name n.gc.c_name n.gc.c_name)
+        n.gc.c_name n.gc.c_name n.gc.c_name)
     (module_comm m)
 
 (** [Soundness/M/f.lean]: the proofs of the statements of [f] in [m], and of its
@@ -3800,10 +3788,10 @@ let fn_soundness_file ctx m (f : fn) =
               arm_proof m ft f r arms i a;
               if post <> None then
                 pf ft
-                  "%ttheorem %s.post.ok : %s.post.Stmt :=@   \
+                  "theorem %s.post.ok : %s.post.Stmt :=@   \
                    no_implicit_lambda%% (kanon_proof%% %s.post)@ @ "
-                  (heartbeats (Some f)) (arm_name f r arms i)
-                  (arm_name f r arms i) (arm_name f r arms i)))
+                  (arm_name f r arms i) (arm_name f r arms i)
+                  (arm_name f r arms i)))
           arms)
       (module_arms m f);
     List.iter
@@ -3834,24 +3822,24 @@ let fn_soundness_file ctx m (f : fn) =
       (module_rules m f);
     if module_of_name f.name = Some m && post <> None then
       pf ft
-        "%ttheorem %s.spec_post.ok : %s.spec_post.Stmt :=@   \
+        "theorem %s.spec_post.ok : %s.spec_post.Stmt :=@   \
          no_implicit_lambda%% (kanon_proof%% %s.spec_post)@ @ "
-        (heartbeats (Some f)) (qn f.name) (qn f.name) (qn f.name))
+        (qn f.name) (qn f.name) (qn f.name))
   else (
     List.iter
       (fun (name, _) ->
         let x = Printf.sprintf "%s.%s" (qn f.name) name in
         pf ft
-          "%ttheorem %s.ok : %s.Stmt :=@   no_implicit_lambda%% (kanon_proof%% \
+          "theorem %s.ok : %s.Stmt :=@   no_implicit_lambda%% (kanon_proof%% \
            %s)@ @ "
-          (heartbeats None) x x x)
+          x x x)
       (module_ext_cases m f);
     if module_of_name f.name = Some m then
       let x = qn f.name ^ ".default" in
       pf ft
-        "%ttheorem %s.ok : %s.Stmt :=@   no_implicit_lambda%% (kanon_proof%% \
+        "theorem %s.ok : %s.Stmt :=@   no_implicit_lambda%% (kanon_proof%% \
          %s)@ @ "
-        (heartbeats None) x x x)
+        x x x)
 
 (** [Soundness.lean]: the lifting lemmas and the proofs of [m], which it
     imports. *)

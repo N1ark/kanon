@@ -6,7 +6,6 @@ import Generated.DivMod.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,11 +13,9 @@ namespace DivMod
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Int.sq1.r_default.main.ok : Int.sq1.r_default.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Int.sq1.r_default.main)
 
-set_option maxHeartbeats 400000 in
 theorem Int.sq1.r_default.main.post.ok : Int.sq1.r_default.main.post.Stmt :=
   no_implicit_lambda% (kanon_proof% Int.sq1.r_default.main.post)
 
@@ -34,7 +31,6 @@ theorem Int.sq1.r_default.post_sound {S : Kanon.Sem} [DivMod.Lang S] [DivMod.Typ
   repeat' (replace h := Kanon.orElse_some h; rcases h with h | h)
   · kanon_arm h (Int.sq1.r_default.main.post.ok O hO)
 
-set_option maxHeartbeats 400000 in
 theorem Int.sq1.spec_post.ok : Int.sq1.spec_post.Stmt :=
   no_implicit_lambda% (kanon_proof% Int.sq1.spec_post)
 

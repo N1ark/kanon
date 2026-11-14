@@ -55,13 +55,13 @@ Lean: the sort is the translated expression.
 
   $ kanon lean out lang.knl
   $ grep -n 'mk (\.' out/Generated/Kanon/Rules/Model.lean
-  63:  (Kanon.mk (.Tuple vs) (Kanon.sort (.TTuple (Kanon.Rules.Rules.types_of vs))))
-  66:  (Kanon.mk (.Var x) s)
-  69:  (Kanon.mk (.Var x) (Kanon.Rules.var_ty x))
-  72:  (Kanon.mk (.Field i v) (Kanon.Rules.Rules.field_ty v i))
-  75:  (Kanon.mk (.Field i v) (Kanon.Rules.Rules.nth_ty (Kanon.Rules.Rules.types_of (v :: ([] : (List S.Term)))) i))
-  86:  (Kanon.mk (.Proj i v) (Kanon.sort .TInt))
-  94:    (whenSome true ((Kanon.mk (.Proj i v) (Kanon.Rules.Rules.field_ty v i)))))
+  62:  (Kanon.mk (.Tuple vs) (Kanon.sort (.TTuple (Kanon.Rules.Rules.types_of vs))))
+  65:  (Kanon.mk (.Var x) s)
+  68:  (Kanon.mk (.Var x) (Kanon.Rules.var_ty x))
+  71:  (Kanon.mk (.Field i v) (Kanon.Rules.Rules.field_ty v i))
+  74:  (Kanon.mk (.Field i v) (Kanon.Rules.Rules.nth_ty (Kanon.Rules.Rules.types_of (v :: ([] : (List S.Term)))) i))
+  85:  (Kanon.mk (.Proj i v) (Kanon.sort .TInt))
+  93:    (whenSome true ((Kanon.mk (.Proj i v) (Kanon.Rules.Rules.field_ty v i)))))
 
 The typed interface (`typed.ml`) types a rule by the typing of its node, not by the sort
 that its body builds: `proj` returns a `tint`.

@@ -6,7 +6,6 @@ import Generated.NumMod.Soundness.Comm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedSectionVars false
-set_option maxHeartbeats 1000000
 
 noncomputable section
 
@@ -14,11 +13,9 @@ namespace NegMod
 
 open Classical Kanon
 
-set_option maxHeartbeats 400000 in
 theorem Num.add.r_negself.main.ok : Num.add.r_negself.main.Stmt :=
   no_implicit_lambda% (kanon_proof% Num.add.r_negself.main)
 
-set_option maxHeartbeats 400000 in
 theorem Num.add.r_negself.swap.ok : Num.add.r_negself.swap.Stmt := by
   intro S _ _ _ _ _ O hO v2 b t__4 hg
   refine Kanon.Sem.Refines.trans ?_
