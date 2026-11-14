@@ -267,7 +267,7 @@ documented_item:
   | FN x = LID ps = params ret = option(preceded(COLON, fn_result)) attrs = list(decl_attr) EQ body = seq_expr
     { let loc = mkloc $loc and xloc = mkloc $loc(x) in
       item loc (Pstr_value (Nonrecursive, [ binding loc ~attrs (pat xloc (Ppat_var { txt = x; loc = xloc })) ps ret body ])) }
-  | RULE x = LID ps = params COLON spec = concat_expr rattrs = list(decl_attr) body = option(rule_body)
+  | RULE x = rule_item_name ps = params COLON spec = concat_expr rattrs = list(decl_attr) body = option(rule_body)
     { let loc = mkloc $loc in
       (* the cases of a rule match the operands of its spec ([kanon.operands],
          see [Check.raw_fn]); a rule without a body only has the rules from laws
@@ -540,6 +540,11 @@ extended:
 
 before:
   | BEFORE r = rule_name { (r, $loc(r)) }
+
+(* a rule may be named after an operator word ([infix "rem" = Rem, rem]) *)
+rule_item_name:
+  | r = LID { r }
+  | r = INFIXWORD { r }
 
 rule_name:
   | r = LID { r }

@@ -1878,7 +1878,8 @@ prefix "not" = Not, Bool.not_`}
     <li>
       A word is an infix operator, and no longer a name, from its declaration on: in the rest of
       its file, and in the files read after it (the declarations of a module come before its
-      rules, and before the modules it uses after them).
+      rules, and before the modules it uses after them). A rule may still be named after it:
+      <code>{`rule rem : Rem (v1, v2){:kanon}`}</code>, which <code>a rem b</code> calls.
     </li>
     <li>
       Built in: on integers, <code>+</code>, <code>-</code>, <code>*</code>, the prefix
