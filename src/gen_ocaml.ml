@@ -1001,6 +1001,7 @@ let header ~sources ft =
     sources;
   (* every warning but unused match cases, which Kanon prunes *)
   pf ft "[@@@@@@warning \"-a+11\"]@ @ ";
+  List.iter (pf ft "open %s@ @ ") !lang.ocaml_open;
   Option.iter (pf ft "open %s@ @ ") !lang.ocaml_types
 
 (** Checks that the module of the primitives defines them, with their types. *)
@@ -1888,6 +1889,7 @@ let types ~sources ft =
     (list Format.pp_print_string)
     sources;
   pf ft "[@@@@@@warning \"-a\"]@ @ ";
+  List.iter (pf ft "open %s@ @ ") !lang.ocaml_open;
   List.iteri
     (fun i d ->
       pf ft "%a@[<v 2>%s %a@]@ @ " doc d.d_doc
@@ -1902,9 +1904,13 @@ let types ~sources ft =
   List.iter (fun d -> pf ft "%a@ @ " eq_hash_def d) !lang.decls;
   pf ft "(* Not safe across domains (TODO). *)@ ";
   pf ft "@[<v 2>let node : kind -> ty -> t =@ ";
+  let tbl_mod =
+    match !lang.hashcons with
+    | `Ephemeron -> "Stdlib.Ephemeron.K1.Make"
+    | `Strong -> "Stdlib.Hashtbl.Make"
+  in
   pf ft
-    "@[<v 2>let module H = Stdlib.Ephemeron.K1.Make (struct@ type nonrec t = \
-     t@ ";
+    "@[<v 2>let module H = %s (struct@ type nonrec t = t@ " tbl_mod;
   pf ft
     "let equal (a : t) (b : t) = equal_kind a.kind b.kind && equal_ty a.ty \
      b.ty@ ";

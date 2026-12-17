@@ -3065,6 +3065,19 @@ let language (str : structure) =
                    | "ocaml_rules", [ m ] ->
                        lang := { !lang with ocaml_rules = Some m };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "ocaml_open", [ m ] ->
+                       lang :=
+                         { !lang with ocaml_open = !lang.ocaml_open @ [ m ] };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "hashcons", [ "strong" ] ->
+                       lang := { !lang with hashcons = `Strong };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "hashcons", [ "ephemeron" ] ->
+                       lang := { !lang with hashcons = `Ephemeron };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "hashcons", _ ->
+                       error a.attr_loc
+                         "[@@@@@@hashcons] expects \"strong\" or \"ephemeron\""
                    | "traversals", [] ->
                        lang := { !lang with traversals = true };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)

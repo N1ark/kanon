@@ -221,6 +221,12 @@ type lang = {
   ocaml_rules : string option;
       (** [[@@@ocaml_rules "M"]]: the OCaml module of the rules, which the
           implementation of the typed interface is made of *)
+  ocaml_open : string list;
+      (** [[@@@ocaml_open "M"]]: OCaml modules opened at the top of the
+          generated files of a language ([types.ml], [rules.ml], [typed.ml]) *)
+  hashcons : [ `Ephemeron | `Strong ];
+      (** [[@@@hashcons "strong" | "ephemeron"]]: the hash-consing table used
+          by [node] *)
   traversals : bool;
       (** [[@@@traversals]]: [ocaml] also generates the traversals of the terms
           and of the sorts (see [Gen_ocaml.traversals]) *)
@@ -255,6 +261,8 @@ let lang =
       ocaml_types = None;
       ocaml_prims = None;
       ocaml_rules = None;
+      ocaml_open = [];
+      hashcons = `Ephemeron;
       traversals = false;
       operators = [];
       raw_typing = [];

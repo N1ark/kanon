@@ -584,6 +584,7 @@ let program ~sources ft (p : program) =
             ocaml), which the implementation is made of" ));
   let mods = modules p in
   header ~sources ft;
+  List.iter (pf ft "open %s@ @ ") !lang.ocaml_open;
   Option.iter (pf ft "open %s@ @ ") !lang.ocaml_types;
   tag_module ft;
   signature_s ft mods;
