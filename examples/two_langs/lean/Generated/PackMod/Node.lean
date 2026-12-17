@@ -56,7 +56,7 @@ theorem _root_.PackMod.Node.shape1.sizeOf_flat {T : Type} [SizeOf T] :
   | [], y, hy => by
     simp [PackMod.Node.shape1.flat] at hy
   | (x1 :: x2), y, hy => by
-    simp only [PackMod.Node.shape1.flat, List.mem_append, List.mem_singleton] at hy
+    simp only [PackMod.Node.shape1.flat, List.mem_append, List.mem_singleton, or_assoc] at hy
     rcases hy with h1 | h2
     · (subst h1; first | omega | (simp <;> omega))
     · (have := PackMod.Node.shape1.sizeOf_flat x2 y h2; first | omega | (simp <;> omega))
@@ -84,7 +84,7 @@ def _root_.PackMod.Node.shape2.flat {T : Type} : (Array T) → List T
 theorem _root_.PackMod.Node.shape2.sizeOf_flat {T : Type} [SizeOf T] :
   ∀ (x : (Array T)) (y : T), y ∈ PackMod.Node.shape2.flat x → sizeOf y < sizeOf x
   | ⟨x1⟩, y, hy => by
-    simp only [PackMod.Node.shape2.flat, List.mem_append, List.mem_singleton] at hy
+    simp only [PackMod.Node.shape2.flat, List.mem_append, List.mem_singleton, or_assoc] at hy
     (have := PackMod.Node.shape1.sizeOf_flat x1 y hy; first | omega | (simp <;> omega))
 
 /-- The terms of a value are smaller than it. -/
@@ -110,7 +110,7 @@ def _root_.PackMod.Node.shape3.flat {T : Type} : (Int × T) → List T
 theorem _root_.PackMod.Node.shape3.sizeOf_flat {T : Type} [SizeOf T] :
   ∀ (x : (Int × T)) (y : T), y ∈ PackMod.Node.shape3.flat x → sizeOf y < sizeOf x
   | (x1, x2), y, hy => by
-    simp only [PackMod.Node.shape3.flat, List.mem_append, List.mem_singleton] at hy
+    simp only [PackMod.Node.shape3.flat, List.mem_append, List.mem_singleton, or_assoc] at hy
     (subst hy; first | omega | (simp <;> omega))
 
 /-- The terms of a value are smaller than it. -/
@@ -142,7 +142,7 @@ theorem _root_.PackMod.Node.shape4.sizeOf_flat {T : Type} [SizeOf T] :
   | none, y, hy => by
     simp [PackMod.Node.shape4.flat] at hy
   | (some x1), y, hy => by
-    simp only [PackMod.Node.shape4.flat, List.mem_append, List.mem_singleton] at hy
+    simp only [PackMod.Node.shape4.flat, List.mem_append, List.mem_singleton, or_assoc] at hy
     (have := PackMod.Node.shape3.sizeOf_flat x1 y hy; first | omega | (simp <;> omega))
 
 /-- The terms of a value are smaller than it. -/

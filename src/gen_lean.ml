@@ -2510,7 +2510,7 @@ let shape_defs ft reg (t, n) =
       if terms = [] then pf ft "@   simp [%s.flat] at hy" n
       else
         pf ft
-          "@   simp only [%s.flat, List.mem_append, List.mem_singleton] at hy" n;
+          "@   simp only [%s.flat, List.mem_append, List.mem_singleton, or_assoc] at hy" n;
       match terms with
       | [] -> ()
       | [ p ] -> pf ft "@   %s" (part "hy" p)

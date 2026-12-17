@@ -28,7 +28,7 @@ def _root_.PackMod.Two.flat {T : Type} : (PackMod.Two T) → List T
 theorem _root_.PackMod.Two.sizeOf_flat {T : Type} [SizeOf T] :
   ∀ (x : (PackMod.Two T)) (y : T), y ∈ PackMod.Two.flat x → sizeOf y < sizeOf x
   | ⟨x1, x2⟩, y, hy => by
-    simp only [PackMod.Two.flat, List.mem_append, List.mem_singleton] at hy
+    simp only [PackMod.Two.flat, List.mem_append, List.mem_singleton, or_assoc] at hy
     rcases hy with h1 | h2
     · (subst h1; first | omega | (simp <;> omega))
     · (subst h2; first | omega | (simp <;> omega))
