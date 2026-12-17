@@ -1906,22 +1906,35 @@ let types ~sources ft =
   List.iter (fun d -> pf ft "%a@ @ " eq_hash_def d) !lang.decls;
   pf ft "(* Not safe across domains (TODO). *)@ ";
   pf ft "@[<v 2>let node : kind -> ty -> t =@ ";
-  let tbl_mod =
-    match !lang.hashcons with
-    | `Ephemeron -> "Stdlib.Ephemeron.K1.Make"
-    | `Strong -> "Stdlib.Hashtbl.Make"
-  in
-  pf ft
-    "@[<v 2>let module H = %s (struct@ type nonrec t = t@ " tbl_mod;
-  pf ft
-    "let equal (a : t) (b : t) = equal_kind a.kind b.kind && equal_ty a.ty \
-     b.ty@ ";
-  pf ft "let hash (a : t) = hash_combine (hash_kind a.kind) (hash_ty a.ty)@]@ ";
-  pf ft "end) in@ let table = H.create 1024 and tags = ref 0 in@ ";
-  pf ft "@[<v 2>fun kind ty ->@ let v : t = { kind; ty; tag = -1 } in@ ";
-  pf ft "@[<v>match H.find table v with@ | t -> t@ ";
-  pf ft "@[<v 2>| exception Not_found ->@ ";
-  pf ft "let t = { v with tag = !tags } in@ incr tags;@ H.add table t t;@ ";
-  pf ft "t@]@]@]@]@ @ ";
+  (match !lang.hashcons with
+  | `Weak ->
+      pf ft
+        "@[<v 2>let module H = Stdlib.Weak.Make (struct@ type nonrec t = t@ ";
+      pf ft
+        "let equal (a : t) (b : t) = equal_kind a.kind b.kind && equal_ty a.ty \
+         b.ty@ ";
+      pf ft "let hash (a : t) = hash_combine (hash_kind a.kind) (hash_ty a.ty)@]@ ";
+      pf ft "end) in@ let table = H.create 1024 and tags = ref 0 in@ ";
+      pf ft "@[<v 2>fun kind ty ->@ let v : t = { kind; ty; tag = !tags } in@ ";
+      pf ft "let t = H.merge table v in@ ";
+      pf ft "if t == v then incr tags;@ t@]@]@ @ "
+  | (`Ephemeron | `Strong) as k ->
+      let tbl_mod =
+        match k with
+        | `Ephemeron -> "Stdlib.Ephemeron.K1.Make"
+        | `Strong -> "Stdlib.Hashtbl.Make"
+      in
+      pf ft
+        "@[<v 2>let module H = %s (struct@ type nonrec t = t@ " tbl_mod;
+      pf ft
+        "let equal (a : t) (b : t) = equal_kind a.kind b.kind && equal_ty a.ty \
+         b.ty@ ";
+      pf ft "let hash (a : t) = hash_combine (hash_kind a.kind) (hash_ty a.ty)@]@ ";
+      pf ft "end) in@ let table = H.create 1024 and tags = ref 0 in@ ";
+      pf ft "@[<v 2>fun kind ty ->@ let v : t = { kind; ty; tag = -1 } in@ ";
+      pf ft "@[<v>match H.find table v with@ | t -> t@ ";
+      pf ft "@[<v 2>| exception Not_found ->@ ";
+      pf ft "let t = { v with tag = !tags } in@ incr tags;@ H.add table t t;@ ";
+      pf ft "t@]@]@]@]@ @ ");
   printers ft;
   pf ft "@]@."
