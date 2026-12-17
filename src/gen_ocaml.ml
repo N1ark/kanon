@@ -1285,18 +1285,79 @@ let trav_nodes () =
       else None)
     !lang.constrs
 
-(** The traversals of the terms and of the sorts, generated for the language
-    that has [[@@@traversals]]: for every node, a case of [map_children],
-    [iter_children] and [exists_child], and for every sort constructor one of
-    [map_ty_children], ... The children of a node are the values of type [t] in
-    its parameters and operands (see {!mapper}). [fold_map_children] is
-    [map_children] with an accumulator, and [resimplify] has a case for every
-    node with a smart constructor. *)
-let traversals ft =
+let trav_node_args (c, operands) =
+  let params = List.map (fun a -> arg_ty a) c.c_args in
+  let kinds =
+    List.map (function Small -> `Small | Arg _ -> `Arg) c.c_args
+  in
+  let ps = List.mapi (fun i t -> (Printf.sprintf "p%d" (i + 1), t)) params in
+  let xs =
+    List.mapi (fun i t -> (Printf.sprintf "x%d" (i + 1), t)) operands
+  in
+  let args =
+    List.map2 (fun (x, t) k -> (x, t, k)) ps kinds
+    @ List.map (fun (x, t) -> (x, t, `Arg)) xs
+  in
+  let ctor =
+    match ps with
+    | [] -> c.c_name
+    | l ->
+        Printf.sprintf "%s (%s)" c.c_name
+          (String.concat ", " (List.map fst l))
+  in
+  let pat =
+    match Check.node_of_op c with
+    | Some (kc, _) ->
+        Printf.sprintf "{ kind = %s (%s); _ }" kc.c_name
+          (String.concat ", " (ctor :: List.map fst xs))
+    | None -> Printf.sprintf "{ kind = %s; _ }" ctor
+  in
+  (args, pat)
+
+let trav_rebuild (c : constr) vs =
+  let typed = List.mem_assoc c.c_name !Check.node_typings in
+  Printf.sprintf "kanon__rebuild_%s%s%s" c.c_name
+    (if typed then "" else " v.ty")
+    (String.concat ""
+       (List.map
+          (fun (v, k) ->
+            if k = `Small then Printf.sprintf " (Z.of_int %s)" v else " " ^ v)
+          vs))
+
+let trav_node_case act (c, operands) =
+  let args, pat = trav_node_args (c, operands) in
+  if List.for_all (fun (_, t, _) -> mapper act TTerm t = None) args then None
+  else
+    let body = trav_body act TTerm ~orig:"v" ~rebuild:(trav_rebuild c) args in
+    Some (Printf.sprintf "  | %s ->\n      %s\n" pat body)
+
+let trav_fn_terms ft nodes doc act name ty_f res default =
+  pf ft "%s"
+    (Printf.sprintf
+       "(** %s *)\n\
+        let %s (f : %s) (v : t) : %s =\n\
+       \  match v with\n\
+        %s  | _ -> %s\n\n"
+       doc name ty_f res
+       (String.concat "" (List.filter_map (trav_node_case act) nodes))
+       default)
+
+let trav_map_doc =
+  "One level: [f] on each direct child, in order; does not recurse. [v] \
+   itself if [f] returns every child unchanged ([==]), else [v] rebuilt."
+and trav_iter_doc =
+  "One level: [f] on each direct child, in order; does not recurse."
+and trav_exists_doc =
+  "One level: whether [f] holds for a direct child, from the left; does not \
+   recurse."
+and trav_for_all_doc =
+  "One level: whether [f] holds for every direct child, from the left; does \
+   not recurse."
+
+(** Read-only traversals emitted before [Kanon_flat_base] so primitives can use
+    [iter_children], [exists_child] and [for_all_child]. *)
+let traversals_pre ft =
   let nodes = trav_nodes () in
-  (* the maps of the lists and arrays return their argument if [f] returns each
-     element unchanged; the array one only if the language has arrays, which
-     need OCaml 5.4 *)
   pf ft "%s"
     "let rec kanon__list_map f l =\n\
     \  match l with\n\
@@ -1335,83 +1396,23 @@ let traversals ft =
        let kanon__iarray_map f a = kanon__iarray_map_from f a 0\n\n";
   decl_traversals ft TTerm;
   decl_traversals ft TSty;
-  (* the arguments of the node [c], named, and its pattern *)
-  let node_args (c, operands) =
-    let params = List.map (fun a -> arg_ty a) c.c_args in
-    let kinds =
-      List.map (function Small -> `Small | Arg _ -> `Arg) c.c_args
-    in
-    let ps = List.mapi (fun i t -> (Printf.sprintf "p%d" (i + 1), t)) params in
-    let xs =
-      List.mapi (fun i t -> (Printf.sprintf "x%d" (i + 1), t)) operands
-    in
-    let args =
-      List.map2 (fun (x, t) k -> (x, t, k)) ps kinds
-      @ List.map (fun (x, t) -> (x, t, `Arg)) xs
-    in
-    let ctor =
-      match ps with
-      | [] -> c.c_name
-      | l ->
-          Printf.sprintf "%s (%s)" c.c_name
-            (String.concat ", " (List.map fst l))
-    in
-    let pat =
-      match Check.node_of_op c with
-      | Some (kc, _) ->
-          Printf.sprintf "{ kind = %s (%s); _ }" kc.c_name
-            (String.concat ", " (ctor :: List.map fst xs))
-      | None -> Printf.sprintf "{ kind = %s; _ }" ctor
-    in
-    (args, pat)
-  in
-  let rebuild (c : constr) vs =
-    let typed = List.mem_assoc c.c_name !Check.node_typings in
-    Printf.sprintf "kanon__rebuild_%s%s%s" c.c_name
-      (if typed then "" else " v.ty")
-      (String.concat ""
-         (List.map
-            (fun (v, k) ->
-              if k = `Small then Printf.sprintf " (Z.of_int %s)" v else " " ^ v)
-            vs))
-  in
-  let node_case act (c, operands) =
-    let args, pat = node_args (c, operands) in
-    if List.for_all (fun (_, t, _) -> mapper act TTerm t = None) args then None
-    else
-      let body = trav_body act TTerm ~orig:"v" ~rebuild:(rebuild c) args in
-      Some (Printf.sprintf "  | %s ->\n      %s\n" pat body)
-  in
-  let map_doc =
-    "One level: [f] on each direct child, in order; does not recurse. [v] \
-     itself if [f] returns every child unchanged ([==]), else [v] rebuilt."
-  and iter_doc =
-    "One level: [f] on each direct child, in order; does not recurse."
-  and exists_doc =
-    "One level: whether [f] holds for a direct child, from the left; does not \
-     recurse."
-  and for_all_doc =
-    "One level: whether [f] holds for every direct child, from the left; does \
-     not recurse."
-  in
-  let fn_terms doc act name ty_f res default =
-    pf ft "%s"
-      (Printf.sprintf
-         "(** %s *)\n\
-          let %s (f : %s) (v : t) : %s =\n\
-         \  match v with\n\
-          %s  | _ -> %s\n\n"
-         doc name ty_f res
-         (String.concat "" (List.filter_map (node_case act) nodes))
-         default)
-  in
-  fn_terms map_doc Map "map_children" "t -> t" "t" "v";
-  fn_terms iter_doc Iter "iter_children" "t -> unit" "unit" "()";
-  fn_terms exists_doc Exists "exists_child" "t -> bool" "bool" "false";
+  trav_fn_terms ft nodes trav_iter_doc Iter "iter_children" "t -> unit" "unit" "()";
+  trav_fn_terms ft nodes trav_exists_doc Exists "exists_child" "t -> bool" "bool"
+    "false";
   pf ft "%s"
-  @@ Printf.sprintf "(** %s *)\n%s" for_all_doc
+  @@ Printf.sprintf "(** %s *)\n%s" trav_for_all_doc
        "let for_all_child (f : t -> bool) (v : t) : bool =\n\
-       \  not (exists_child (fun c -> not (f c)) v)\n\n";
+       \  not (exists_child (fun c -> not (f c)) v)\n\n"
+
+(** The rebuilding traversals of the terms and of the sorts, emitted after
+    [Kanon_flat_base] so they can call its smart constructors. *)
+let traversals ft =
+  let nodes = trav_nodes () in
+  let map_doc = trav_map_doc
+  and iter_doc = trav_iter_doc
+  and exists_doc = trav_exists_doc
+  and for_all_doc = trav_for_all_doc in
+  trav_fn_terms ft nodes map_doc Map "map_children" "t -> t" "t" "v";
   pf ft "%s"
   @@ Printf.sprintf "(** %s *)\n%s"
        "One level: [f] on each direct child, in order, threading [acc] through \
@@ -1432,10 +1433,10 @@ let traversals ft =
   let resimplify_case (c, operands) =
     if not (List.mem c.c_name !Check.smart_nodes) then None
     else
-      let args, pat = node_args (c, operands) in
+      let args, pat = trav_node_args (c, operands) in
       Some
         (Printf.sprintf "  | %s ->\n      %s\n" pat
-           (rebuild c (List.map (fun (x, _, k) -> (x, k)) args)))
+           (trav_rebuild c (List.map (fun (x, _, k) -> (x, k)) args)))
   in
   pf ft "%s"
     (Printf.sprintf
@@ -1542,6 +1543,7 @@ let program ~sources ft (p : program) =
      name: the module in lowercase, an underscore, and the name. The modules \
      below are their names. Not meant to be used.";
   let first = if after = [] then "Kanon_flat" else "Kanon_flat_base" in
+  if !lang.traversals then traversals_pre ft;
   pf ft "@[<v 2>module %s = struct" first;
   List.iter
     (fun q ->

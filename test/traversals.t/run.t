@@ -103,23 +103,6 @@ of the node (`Neg`) on its children:
   and kanon__exists_cell f (x : cell) : bool =
     (kanon__exists_item f) x.item || (function Some x -> (kanon__exists_cell f) x | None -> false) x.next
   
-  (** One level: [f] on each direct child, in order; does not recurse. [v] itself if [f] returns every child unchanged ([==]), else [v] rebuilt. *)
-  let map_children (f : t -> t) (v : t) : t =
-    match v with
-    | { kind = Seq (p1); _ } ->
-        let y_p1 = (kanon__list_map f) p1 in
-        if y_p1 == p1 then v else kanon__rebuild_Seq y_p1
-    | { kind = Cells (p1); _ } ->
-        let y_p1 = (kanon__map_cell f) p1 in
-        if y_p1 == p1 then v else kanon__rebuild_Cells y_p1
-    | { kind = Lam (p1, p2); _ } ->
-        let y_p2 = f p2 in
-        if y_p2 == p2 then v else kanon__rebuild_Lam v.ty p1 y_p2
-    | { kind = Op1 (Neg, x1); _ } ->
-        let y_x1 = f x1 in
-        if y_x1 == x1 then v else kanon__rebuild_Neg y_x1
-    | _ -> v
-  
   (** One level: [f] on each direct child, in order; does not recurse. *)
   let iter_children (f : t -> unit) (v : t) : unit =
     match v with
@@ -149,6 +132,60 @@ of the node (`Neg`) on its children:
   (** One level: whether [f] holds for every direct child, from the left; does not recurse. *)
   let for_all_child (f : t -> bool) (v : t) : bool =
     not (exists_child (fun c -> not (f c)) v)
+  
+  
+  module Kanon_flat = struct
+    let[@inline] rules_first_ty (vs : (t list)) : ty =
+        (match vs with
+        | [] -> TInt
+        | (v :: _) -> v.ty
+        )
+    
+    let rules_neg (v : t) : t =
+        (assert ((match v.ty with
+                 | (TInt) -> true
+                 | _ -> false
+                 ) [@warning "-11"]);
+        (match v with
+        | { kind = Op1 ((Neg), x); _ } -> x
+        | _ -> (node (Op1 (Neg, v)) TInt)
+        ))
+    
+    let[@inline] kanon__rebuild_Seq (p1 : (t list)) : t =
+        (node (Seq (p1)) (TSeq ((rules_first_ty p1))))
+    
+    let[@inline] kanon__rebuild_Cells (p1 : cell) : t =
+        (node (Cells (p1)) TInt)
+    
+    let[@inline] kanon__rebuild_Lam (s : ty) (p1 : var) (p2 : t) : t =
+        (node (Lam (p1, p2)) s)
+    
+    let[@inline] kanon__rebuild_Neg (x1 : t) : t = (rules_neg x1)
+    
+    let[@inline] kanon__leaf_Int (p1 : Z.t) : t = (node (Int (p1)) TInt)
+    
+    let[@inline] kanon__leaf_Var (p1 : var) (s : ty) : t = (node (Var (p1)) s)
+  end
+  
+  (** The traversals of the terms and sorts, which are not in a module. *)
+  open Kanon_flat
+  
+  (** One level: [f] on each direct child, in order; does not recurse. [v] itself if [f] returns every child unchanged ([==]), else [v] rebuilt. *)
+  let map_children (f : t -> t) (v : t) : t =
+    match v with
+    | { kind = Seq (p1); _ } ->
+        let y_p1 = (kanon__list_map f) p1 in
+        if y_p1 == p1 then v else kanon__rebuild_Seq y_p1
+    | { kind = Cells (p1); _ } ->
+        let y_p1 = (kanon__map_cell f) p1 in
+        if y_p1 == p1 then v else kanon__rebuild_Cells y_p1
+    | { kind = Lam (p1, p2); _ } ->
+        let y_p2 = f p2 in
+        if y_p2 == p2 then v else kanon__rebuild_Lam v.ty p1 y_p2
+    | { kind = Op1 (Neg, x1); _ } ->
+        let y_x1 = f x1 in
+        if y_x1 == x1 then v else kanon__rebuild_Neg y_x1
+    | _ -> v
   
   (** One level: [f] on each direct child, in order, threading [acc] through them; does not recurse. [v] itself if [f] returns every child unchanged ([==]), else [v] rebuilt, as by [map_children]. *)
   let fold_map_children (f : 'a -> t -> t * 'a) (acc : 'a) (v : t) : t * 'a =
