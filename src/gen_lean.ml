@@ -1630,8 +1630,17 @@ let derived_from (f : fn) (grp : arm list) (a : arm) =
             | _ -> Some (None, swaps c.pat b.a_case.pat)
           with Exit -> None
         in
+        let param_ok ((y, _) as p) =
+          arg p = y
+          || List.mem_assoc y a.a_subst
+          || not
+               (occurs ~ty_ok:false y e
+               || Option.fold ~none:false ~some:(occurs ~ty_ok:false y) g)
+        in
         match shape with
-        | Some (top, nested) when List.for_all independent names ->
+        | Some (top, nested)
+          when List.for_all independent names
+               && List.for_all param_ok b.a_binders ->
             Some (b, List.map arg b.a_binders, top, nested, !swapped)
         | _ -> None)
 
