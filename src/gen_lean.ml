@@ -2752,13 +2752,19 @@ let node_file (p : program) m =
     List.iter
       (fun n ->
         let xs = names n in
+        let unescape s =
+          if String.starts_with ~prefix:"«" s && String.ends_with ~suffix:"»" s
+          then String.sub s 2 (String.length s - 4)
+          else s
+        in
         let ys =
           List.fold_left
             (fun ys x ->
               let rec fresh y =
-                if List.mem y xs || List.mem y ys then fresh (y ^ "'") else y
+                let yi = id y in
+                if List.mem yi xs || List.mem yi ys then fresh (y ^ "'") else yi
               in
-              ys @ [ fresh (x ^ "'") ])
+              ys @ [ fresh (unescape x ^ "'") ])
             [] xs
         in
         let conj =
