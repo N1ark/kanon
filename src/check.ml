@@ -2518,7 +2518,7 @@ let op_type = function
   | None -> ("opn", "OpN")
 
 (** The attributes that declare the laws of an operator. *)
-let law_attrs = [ "fold"; "unit"; "zero"; "idem"; "invol" ]
+let law_attrs = [ "fold"; "unit"; "zero"; "absorb"; "idem"; "invol" ]
 
 let law_of_attr (a : attribute) =
   match a.attr_name.txt with
@@ -2528,7 +2528,7 @@ let law_of_attr (a : attribute) =
       | [ f; lift ] -> Some (Fold (f, Some lift))
       | _ -> error a.attr_loc "expected [@fold f] or [@fold f lift]")
   | "unit" -> Some (Unit (string_attr a))
-  | "zero" -> Some (Zero (string_attr a))
+  | "zero" | "absorb" -> Some (Zero (string_attr a))
   | "idem" -> Some Idem
   | "invol" -> Some Invol
   | _ -> None
@@ -2768,7 +2768,15 @@ let constructor ~comm_locs ?kind res (cd : constructor_declaration) =
     attrs;
   check_attrs
     ([
-       "comm"; "params"; "sorts"; "when"; "get"; "lean_inv"; "lean_proofs"; "pp";
+       "comm";
+       "params";
+       "sorts";
+       "when";
+       "get";
+       "lean_inv";
+       "lean_proofs";
+       "pp";
+       "scala";
      ]
     @ law_attrs)
     attrs;
@@ -2829,7 +2837,29 @@ let constructor ~comm_locs ?kind res (cd : constructor_declaration) =
           l
     | Pcstr_record _ -> error loc "unsupported constructor"
   in
-  let c = { c_name = name; c_res = res; c_args = args; c_doc; c_loc = loc } in
+  let c_scala, c_scala_bool =
+    match find_attr "scala" attrs with
+    | None -> (None, None)
+    | Some a -> (
+        match strings_attr a with
+        | [ s ] -> (Some s, None)
+        | [ s; t_name; f_name ] -> (Some s, Some (t_name, f_name))
+        | _ ->
+            error a.attr_loc
+              "expected [@scala \"Name\"] or [@scala \"Name\" \"True\" \
+               \"False\"]")
+  in
+  let c =
+    {
+      c_name = name;
+      c_res = res;
+      c_args = args;
+      c_doc;
+      c_loc = loc;
+      c_scala;
+      c_scala_bool;
+    }
+  in
   let l = !lang in
   let l = { l with constrs = l.constrs @ [ c ] } in
   let l =
@@ -2994,11 +3024,12 @@ let generated_type name =
           (String.sub name 2 (String.length name - 2)))
 
 (** A type of the language, without constructors yet. *)
-let new_decl ?(loc = Location.none) ?doc ?ocaml ?lean ?(eq = true) ?equal ?hash
-    ?pp ?(no_lean = false) name =
+let new_decl ?(loc = Location.none) ?doc ?ocaml ?scala ?lean ?(eq = true) ?equal
+    ?hash ?pp ?(no_lean = false) name =
   {
     d_name = name;
     d_ocaml = ocaml;
+    d_scala = scala;
     d_lean = lean;
     d_eq = eq;
     d_equal = equal;
@@ -3104,6 +3135,65 @@ let language (str : structure) =
                        lang :=
                          { !lang with ocaml_open = !lang.ocaml_open @ [ m ] };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_package", [ p ] ->
+                       lang := { !lang with scala_package = Some p };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_object", [ m ] ->
+                       lang := { !lang with scala_object = Some m };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_import", [ m ] ->
+                       lang :=
+                         {
+                           !lang with
+                           scala_imports = !lang.scala_imports @ [ m ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_prims", [ m ] ->
+                       lang := { !lang with scala_prims = Some m };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_term", [ t ] ->
+                       lang := { !lang with scala_term = Some t };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_ty", [ t ] ->
+                       lang := { !lang with scala_ty = Some t };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_tag_le", [ e ] ->
+                       lang := { !lang with scala_tag_le = Some e };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_type_of", [ e ] ->
+                       lang := { !lang with scala_type_of = Some e };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_constr", [ c; s ] ->
+                       lang :=
+                         {
+                           !lang with
+                           scala_constrs = !lang.scala_constrs @ [ (c, s) ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_constr", [ c; s; t_name; f_name ] ->
+                       lang :=
+                         {
+                           !lang with
+                           scala_constrs = !lang.scala_constrs @ [ (c, s) ];
+                           scala_bools =
+                             !lang.scala_bools @ [ (c, (t_name, f_name)) ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_constr", _ ->
+                       error a.attr_loc
+                         "[@@@@@@scala_constr] expects \"C\" \"ScalaName\" or \
+                          \"C\" \"ScalaName\" \"True\" \"False\""
+                   | "scala_prim", [ p; e ] ->
+                       lang :=
+                         {
+                           !lang with
+                           scala_prim_impls =
+                             !lang.scala_prim_impls @ [ (p, e) ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "scala_prim", _ ->
+                       error a.attr_loc
+                         "[@@@@@@scala_prim] expects \"Mod.name\" \"expr\""
                    | "hashcons", [ "strong" ] ->
                        lang := { !lang with hashcons = `Strong };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
@@ -3203,7 +3293,16 @@ let language (str : structure) =
             let name = td.ptype_name.txt and loc = td.ptype_name.loc in
             let doc, tattrs = take_doc td.ptype_attributes in
             check_attrs
-              [ "ocaml"; "lean"; "noeq"; "equal"; "hash"; "pp"; "no_lean" ]
+              [
+                "ocaml";
+                "scala";
+                "lean";
+                "noeq";
+                "equal";
+                "hash";
+                "pp";
+                "no_lean";
+              ]
               tattrs;
             (match ty_of_name name with
             | Some (TInt | TBool | TUnit) when name <> "nat" ->
@@ -3238,7 +3337,8 @@ let language (str : structure) =
               Option.map string_attr (find_attr n td.ptype_attributes)
             in
             let d =
-              new_decl ~loc ?doc ?ocaml:(attr "ocaml") ?lean:(attr "lean")
+              new_decl ~loc ?doc ?ocaml:(attr "ocaml") ?scala:(attr "scala")
+                ?lean:(attr "lean")
                 ~eq:(not (has_attr "noeq" td.ptype_attributes))
                 ?equal:(attr "equal") ?hash:(attr "hash") ?pp:(attr "pp")
                 ~no_lean name
@@ -3386,6 +3486,8 @@ let language (str : structure) =
                   c_args = Arg (TData op) :: operands;
                   c_doc = None;
                   c_loc = Location.none;
+                  c_scala = None;
+                  c_scala_bool = None;
                 };
               ];
           node_kinds = !lang.node_kinds @ [ c ];
@@ -5455,12 +5557,15 @@ let program (str : structure) : program =
                               reject_no_lean
                                 "an oracle is a parameter of the Lean model"
                                 attrs;
-                            check_attrs [ "no_lean"; "ocaml" ] attrs;
+                            check_attrs [ "no_lean"; "ocaml"; "scala" ] attrs;
                             has_attr "no_lean" attrs);
                          pret_sort = prim_ret_sort vd.pval_name.txt vd.pval_type;
                          pocaml =
                            Option.map string_attr
                              (find_attr "ocaml" vd.pval_attributes);
+                         pscala =
+                           Option.map string_attr
+                             (find_attr "scala" vd.pval_attributes);
                        },
                        vd.pval_name.loc )
                      :: prims,

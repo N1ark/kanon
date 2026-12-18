@@ -16,6 +16,11 @@ let usage err =
      \                   [--hashcons=strong|ephemeron|weak|off]\n\
      \                   [--instrument-rules] [--allow-unsafe-ablation]\n\
      \                   DIR FILE...\n\
+     \       kanon scala [--check] [--group-map=FILE]\n\
+     \                   [--disable-group=G]... [--only-group=G]...\n\
+     \                   [--no-rules] [--no-comm-order]\n\
+     \                   [--instrument-rules] [--allow-unsafe-ablation]\n\
+     \                   DIR FILE...\n\
      \       kanon lean [--check] DIR FILE...\n\
      \       kanon fmt [--check] FILE...\n\
      \       kanon lsp\n\
@@ -254,6 +259,19 @@ let ocaml_sig ~check ~err dir ~lang ~sources prog =
   generated_all ~cmd:"ocaml --sig" ~check ~err dir
     [ ("Generated", [ ("Generated/sig.ml", text) ]) ]
 
+(** [kanon scala [--check] DIR]: writes in [dir/Generated] the Scala 2.13
+    implementation of the language and its rules ([GeneratedRules.scala], or the
+    file of [[@@@scala_object]]). *)
+let scala ?(ablation = Ablation.default) ~check ~err dir ~lang ~sources prog =
+  let p = Ablation.filter_program ablation (Lazy.force prog) in
+  let file = Gen_scala.file_name () in
+  let text =
+    to_string (fun ft ->
+        Gen_scala.program ~ablation ~sources:(lang @ sources) ft p)
+  in
+  generated_all ~cmd:"scala" ~check ~err dir
+    [ ("Generated", [ ("Generated/" ^ file, text) ]) ]
+
 (** What the files given on the command line make: the declarations of the
     language, the rules, and where they come from. *)
 type loaded = {
@@ -369,7 +387,8 @@ let run args out err =
                       Out_channel.output_string oc formatted))
             files;
           if !ok then 0 else 1
-      | cmd :: args when cmd = "ocaml" || cmd = "lean" ->
+      | cmd :: args when cmd = "ocaml" || cmd = "scala" || cmd = "lean" ->
+          let is_codegen = cmd = "ocaml" || cmd = "scala" in
           let parse_hashcons = function
             | "strong" -> `Strong
             | "ephemeron" -> `Ephemeron
@@ -403,27 +422,27 @@ let run args out err =
             | "--sig" :: rest when cmd = "ocaml" && not sig_ ->
                 flags check true group_map_path disable only no_rules no_comm
                   hashcons instrument allow_unsafe rest
-            | "--no-rules" :: rest when cmd = "ocaml" ->
+            | "--no-rules" :: rest when is_codegen ->
                 flags check sig_ group_map_path disable only true no_comm
                   hashcons instrument allow_unsafe rest
-            | "--no-comm-order" :: rest when cmd = "ocaml" ->
+            | "--no-comm-order" :: rest when is_codegen ->
                 flags check sig_ group_map_path disable only no_rules true
                   hashcons instrument allow_unsafe rest
-            | "--instrument-rules" :: rest when cmd = "ocaml" ->
+            | "--instrument-rules" :: rest when is_codegen ->
                 flags check sig_ group_map_path disable only no_rules no_comm
                   hashcons true allow_unsafe rest
-            | "--allow-unsafe-ablation" :: rest when cmd = "ocaml" ->
+            | "--allow-unsafe-ablation" :: rest when is_codegen ->
                 flags check sig_ group_map_path disable only no_rules no_comm
                   hashcons instrument true rest
             | "--group-map" :: p :: rest
-              when cmd = "ocaml" && group_map_path = None ->
+              when is_codegen && group_map_path = None ->
                 flags check sig_ (Some p) disable only no_rules no_comm hashcons
                   instrument allow_unsafe rest
-            | "--disable-group" :: g :: rest when cmd = "ocaml" ->
+            | "--disable-group" :: g :: rest when is_codegen ->
                 flags check sig_ group_map_path
                   (disable @ split_groups g)
                   only no_rules no_comm hashcons instrument allow_unsafe rest
-            | "--only-group" :: g :: rest when cmd = "ocaml" ->
+            | "--only-group" :: g :: rest when is_codegen ->
                 flags check sig_ group_map_path disable
                   (only @ split_groups g)
                   no_rules no_comm hashcons instrument allow_unsafe rest
@@ -431,8 +450,8 @@ let run args out err =
                 flags check sig_ group_map_path disable only no_rules no_comm
                   (Some (parse_hashcons hc))
                   instrument allow_unsafe rest
-            | arg :: rest
-              when cmd = "ocaml" && String.starts_with ~prefix:"--" arg -> (
+            | arg :: rest when is_codegen && String.starts_with ~prefix:"--" arg
+              -> (
                 match strip_prefix "--group-map=" arg with
                 | Some p when group_map_path = None ->
                     flags check sig_ (Some p) disable only no_rules no_comm
@@ -453,12 +472,12 @@ let run args out err =
                               rest
                         | None -> (
                             match strip_prefix "--hashcons=" arg with
-                            | Some hc ->
+                            | Some hc when cmd = "ocaml" ->
                                 flags check sig_ group_map_path disable only
                                   no_rules no_comm
                                   (Some (parse_hashcons hc))
                                   instrument allow_unsafe rest
-                            | None -> raise Usage))))
+                            | _ -> raise Usage))))
             | arg :: _ when String.starts_with ~prefix:"--" arg -> raise Usage
             | dir :: files ->
                 ( check,
@@ -501,7 +520,7 @@ let run args out err =
               allow_unsafe;
             }
           in
-          if cmd = "ocaml" && not sig_ then Ablation.validate_config ablation;
+          if is_codegen && not sig_ then Ablation.validate_config ablation;
           let { lang; sources; prog; module_only } = load err files in
           Option.iter
             (fun hc -> Syntax.lang := { !Syntax.lang with hashcons = hc })
@@ -511,6 +530,9 @@ let run args out err =
             else if cmd = "ocaml" then (
               if sources = [] then raise Usage;
               ocaml ~ablation ~check ~err dir ~lang ~sources prog)
+            else if cmd = "scala" then (
+              if sources = [] then raise Usage;
+              scala ~ablation ~check ~err dir ~lang ~sources prog)
             else
               let has_proof r path =
                 Sys.file_exists

@@ -216,7 +216,7 @@ let attr_doc attrs =
 
 let needs_quotes_for_attr name s =
   match name with
-  | "unit" | "zero" | "fold" | "get" | "lean_heartbeats" ->
+  | "unit" | "zero" | "absorb" | "fold" | "get" | "lean_heartbeats" ->
       s = ""
       || not
            (String.for_all

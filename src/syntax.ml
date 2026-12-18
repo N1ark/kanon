@@ -62,6 +62,12 @@ type constr = {
   c_loc : Location.t;
       (** where it is declared, in the file of its module ({!Location.none} for
           the kinds that Kanon generates) *)
+  c_scala : string option;
+      (** [[@scala "C"]]: the Scala constructor/extractor name of a node, sort,
+          or variant constructor *)
+  c_scala_bool : (string * string) option;
+      (** [[@scala "C" "T" "F"]]: singleton Scala objects for [true] and [false]
+          of a boolean leaf node *)
 }
 
 (** A type of the language: generated ([kind], [ty] and the types of operators),
@@ -71,6 +77,8 @@ type decl = {
   d_ocaml : string option;
       (** [[@ocaml]]: the OCaml type of an abstract type, or the one that a
           record or a variant re-exports *)
+  d_scala : string option;
+      (** [[@scala]]: the Scala type of an abstract type *)
   d_lean : string option;
       (** the Lean type, if it is not the Kanon name, CamelCased ([[@lean]]) *)
   d_eq : bool;
@@ -224,6 +232,36 @@ type lang = {
   ocaml_open : string list;
       (** [[@@@ocaml_open "M"]]: OCaml modules opened at the top of the
           generated files of a language ([types.ml], [rules.ml], [typed.ml]) *)
+  scala_package : string option;
+      (** [[@@@scala_package "p.q"]]: the Scala package of the generated file *)
+  scala_object : string option;
+      (** [[@@@scala_object "M"]]: the Scala object and file name
+          ([GeneratedRules] by default) *)
+  scala_imports : string list;
+      (** [[@@@scala_import "p.q"]]: Scala imports at the top of the generated
+          file *)
+  scala_prims : string option;
+      (** [[@@@scala_prims "M"]]: the Scala object of the primitives *)
+  scala_term : string option;
+      (** [[@@@scala_term "Term"]]: an existing host Scala term type; switches
+          [kanon scala] to smart-constructor mode without emitting an ADT *)
+  scala_ty : string option;
+      (** [[@@@scala_ty "Sort"]]: the Scala type of sorts in host-term mode *)
+  scala_tag_le : string option;
+      (** [[@@@scala_tag_le "e"]]: Scala [(Term, Term) => Boolean] expression
+          for [tag_le] in commutative ordering *)
+  scala_type_of : string option;
+      (** [[@@@scala_type_of "e"]]: Scala [Term => Ty] expression for [type_of]
+      *)
+  scala_constrs : (string * string) list;
+      (** [[@@@scala_constr "C" "S"]]: maps Kanon constructor [C] (from any
+          module) to Scala constructor/extractor [S] *)
+  scala_bools : (string * (string * string)) list;
+      (** [[@@@scala_constr "C" "S" "T" "F"]]: singleton Scala objects for
+          [true]/[false] of boolean leaf [C] *)
+  scala_prim_impls : (string * string) list;
+      (** [[@@@scala_prim "Mod.p" "e"]]: maps a primitive or oracle (from any
+          module) to Scala expression [e] *)
   hashcons : [ `Ephemeron | `Weak | `Strong | `Off ];
       (** [[@@@hashcons "ephemeron" | "weak" | "strong" | "off"]]: the
           hash-consing table used by [node] *)
@@ -262,6 +300,17 @@ let lang =
       ocaml_prims = None;
       ocaml_rules = None;
       ocaml_open = [];
+      scala_package = None;
+      scala_object = None;
+      scala_imports = [];
+      scala_prims = None;
+      scala_term = None;
+      scala_ty = None;
+      scala_tag_le = None;
+      scala_type_of = None;
+      scala_constrs = [];
+      scala_bools = [];
+      scala_prim_impls = [];
       hashcons = `Ephemeron;
       traversals = false;
       operators = [];
@@ -507,6 +556,9 @@ type prim = {
   pocaml : string option;
       (** [[@ocaml "e"]]: the OCaml expression that implements the primitive, in
           the scope of the types, instead of the module of the primitives *)
+  pscala : string option;
+      (** [[@scala "e"]]: the Scala expression that implements the primitive or
+          oracle *)
 }
 
 (** Folds [f] over the calls of global functions and primitives in [e] (and
