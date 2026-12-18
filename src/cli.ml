@@ -12,6 +12,7 @@ let usage err =
   Format.fprintf err "%s@."
     ("usage: kanon ocaml [--check] [--sig] DIR FILE...\n\
      \       kanon lean [--check] DIR FILE...\n\
+     \       kanon fmt [--check] FILE...\n\
      \       kanon lsp\n\
      \       kanon --version\n\
       Files use modules with use \"path\", or use builtin \"name\" for those \
@@ -335,6 +336,32 @@ let run args out err =
       | [ "--version" ] ->
           Format.fprintf out "%s@." Version.version;
           0
+      | "fmt" :: args ->
+          let check, files =
+            match args with
+            | "--check" :: rest -> (true, rest)
+            | rest -> (false, rest)
+          in
+          if files = [] then raise Usage;
+          let ok = ref true in
+          List.iter
+            (fun file ->
+              let src =
+                try read_file file
+                with Sys_error m ->
+                  raise (Check.Error (Location.none, m))
+              in
+              let formatted = Kanon_fmt.format_string ~file src in
+              if formatted <> src then
+                if check then (
+                  Format.fprintf err "kanon: %s is not formatted (run kanon fmt)@."
+                    file;
+                  ok := false)
+                else
+                  Out_channel.with_open_bin file (fun oc ->
+                      Out_channel.output_string oc formatted))
+            files;
+          if !ok then 0 else 1
       | cmd :: args when cmd = "ocaml" || cmd = "lean" ->
           let rec flags (check, sig_) = function
             | "--check" :: rest when not check -> flags (true, sig_) rest

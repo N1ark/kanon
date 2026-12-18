@@ -3,6 +3,16 @@ open Kanon_parser
 
 exception Error of Lexing.position * string
 
+type comment = {
+  start_pos : Lexing.position;
+  end_pos : Lexing.position;
+  text : string;
+}
+
+(* When [Some acc], regular comments [(* ... *)] are recorded in [acc] (in
+   reverse order) for the formatter; doc comments [(** ... *)] go through [DOC]. *)
+let comments : comment list ref option ref = ref None
+
 let keywords =
   [
     ("as", AS);
@@ -113,7 +123,14 @@ let op_char =
 rule token = parse
   | [' ' '\t' '\r']+ { token lexbuf }
   | '\n' { Lexing.new_line lexbuf; token lexbuf }
-  | "(**)" { token lexbuf }
+  | "(**)" {
+      (match !comments with
+      | Some acc ->
+          acc :=
+            { start_pos = lexbuf.lex_start_p; end_pos = lexbuf.lex_curr_p; text = "(**)" }
+            :: !acc
+      | None -> ());
+      token lexbuf }
   | "(**" {
       let start = lexbuf.lex_start_p in
       let buf = Buffer.create 64 in
@@ -122,7 +139,21 @@ rule token = parse
       match String.trim (Buffer.contents buf) with
       | "" -> token lexbuf
       | s -> DOC s }
-  | "(*" { comment lexbuf.lex_start_p 0 lexbuf; token lexbuf }
+  | "(*" {
+      let start = lexbuf.lex_start_p in
+      (match !comments with
+      | Some acc ->
+          let buf = Buffer.create 64 in
+          comment_buf start buf 0 lexbuf;
+          acc :=
+            {
+              start_pos = start;
+              end_pos = lexbuf.lex_curr_p;
+              text = "(*" ^ Buffer.contents buf ^ "*)";
+            }
+            :: !acc
+      | None -> comment start 0 lexbuf);
+      token lexbuf }
   | ['0'-'9']+ as i { INT i }
   | '"' ([^ '"' '\\' '\n']* as s) '"' { STRING s }
   | "_" { UNDERSCORE }
@@ -217,6 +248,23 @@ and comment start depth = parse
   | '\n' { Lexing.new_line lexbuf; comment start depth lexbuf }
   | eof { raise (Error (start, "unterminated comment")) }
   | _ { comment start depth lexbuf }
+
+and comment_buf start buf depth = parse
+  | "*)" {
+      if depth > 0 then (
+        Buffer.add_string buf "*)";
+        comment_buf start buf (depth - 1) lexbuf) }
+  | "(*" {
+      Buffer.add_string buf "(*";
+      comment_buf start buf (depth + 1) lexbuf }
+  | '\n' {
+      Lexing.new_line lexbuf;
+      Buffer.add_char buf '\n';
+      comment_buf start buf depth lexbuf }
+  | eof { raise (Error (start, "unterminated comment")) }
+  | _ as c {
+      Buffer.add_char buf c;
+      comment_buf start buf depth lexbuf }
 
 (* A doc comment [(** ... *)], whose text is added to [buf]; the comments in it
    are part of the text *)
