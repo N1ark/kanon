@@ -35,9 +35,6 @@ let is_word s =
 let declare_word_op op = if is_word op then Hashtbl.replace Syntax.infix_words op ()
 
 (* [oploc] is the location of the operator, [loc] that of the expression *)
-let binop loc oploc op a b = apply loc (ident oploc op) [ a; b ]
-
-(* [cloc] is the location of the constructor, [loc] that of the expression *)
 let econstr ?cloc loc c arg = exp loc (Pexp_construct (lid (Option.value cloc ~default:loc) c, arg))
 let pconstr ?cloc loc c arg =
   pat loc (Ppat_construct (lid (Option.value cloc ~default:loc) c, Option.map (fun p -> ([], p)) arg))
@@ -168,9 +165,23 @@ let rec plist loc = function
   | [] -> pconstr loc "[]" None
   | x :: l -> pconstr loc "::" (Some (pat loc (Ppat_tuple [ x; plist loc l ])))
 
+let binop loc oploc op ?(params = []) a b =
+  let e = apply loc (ident oploc op) (params @ [ a; b ]) in
+  match params with
+  | [] -> e
+  | ps ->
+      let n = exp loc (Pexp_constant (Pconst_integer (string_of_int (List.length ps), None))) in
+      { e with pexp_attributes = [ attr loc "op_params" [ eval_item loc n ] ] }
+
 (* An operator on terms in a pattern, which [Check] replaces with the node that
    the language declares for it; [oploc] is the location of the operator. *)
-let pnode loc oploc op args = pconstr ~cloc:oploc loc op (Some (tuple_or_one (fun l -> pat loc (Ppat_tuple l)) args))
+let pnode loc oploc op ?(params = []) args =
+  let p = pconstr ~cloc:oploc loc op (Some (tuple_or_one (fun l -> pat loc (Ppat_tuple l)) (params @ args))) in
+  match params with
+  | [] -> p
+  | ps ->
+      let n = exp loc (Pexp_constant (Pconst_integer (string_of_int (List.length ps), None))) in
+      { p with ppat_attributes = [ attr loc "op_params" [ eval_item loc n ] ] }
 
 (* The payload of an attribute [[@a "s1" ... "sn"]], each string at its own
    location *)
@@ -200,7 +211,7 @@ let neg loc oploc (e : expression) =
 %token ORACLE PREFIX PRIM
 %token RULE SORT SUBSORT THEN TRUE TYPE USE WHEN WITH
 %token LBRACKETBAR BARRBRACKET LBRACKETAT LBRACKETATATAT COLONCOLON ARROW ANDAND BARBAR
-%token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE COMMA SEMI COLON BAR EQ PLUS MINUS UMINUS STAR DOT
+%token LPAREN RPAREN LBRACKET PARAM_LBRACKET RBRACKET LBRACE RBRACE COMMA SEMI COLON BAR EQ PLUS MINUS UMINUS STAR DOT
 %token HASH UNDERSCORE EOF
 
 (* the bodies of [let], [match] and [if] extend as far as possible *)
@@ -578,9 +589,14 @@ and_rhs:
   | e = and_expr { e }
   | e = open_expr { e }
 
+op_params_expr:
+  | PARAM_LBRACKET e = tuple_expr RBRACKET
+    { match e.pexp_desc with Pexp_tuple l -> l | _ -> [ e ] }
+
 cmp_expr:
   | e = concat_expr { e }
-  | a = cmp_expr op = cmp_op b = concat_expr { binop (mkloc $loc) (mkloc $loc(op)) op a b }
+  | a = cmp_expr op = cmp_op ps = option(op_params_expr) b = concat_expr
+    { binop (mkloc $loc) (mkloc $loc(op)) op ?params:ps a b }
 
 cmp_op:
   | EQ { "=" }
@@ -588,7 +604,8 @@ cmp_op:
 
 concat_expr:
   | e = cons_expr { e }
-  | a = cons_expr op = CONCATOP b = concat_expr { binop (mkloc $loc) (mkloc $loc(op)) op a b }
+  | a = cons_expr op = CONCATOP ps = option(op_params_expr) b = concat_expr
+    { binop (mkloc $loc) (mkloc $loc(op)) op ?params:ps a b }
 
 cons_expr:
   | e = add_expr { e }
@@ -597,7 +614,8 @@ cons_expr:
 
 add_expr:
   | e = mul_expr { e }
-  | a = add_expr op = add_op b = mul_expr { binop (mkloc $loc) (mkloc $loc(op)) op a b }
+  | a = add_expr op = add_op ps = option(op_params_expr) b = mul_expr
+    { binop (mkloc $loc) (mkloc $loc(op)) op ?params:ps a b }
 
 add_op:
   | PLUS { "+" }
@@ -606,7 +624,8 @@ add_op:
 
 mul_expr:
   | e = pow_expr { e }
-  | a = mul_expr op = mul_op b = pow_expr { binop (mkloc $loc) (mkloc $loc(op)) op a b }
+  | a = mul_expr op = mul_op ps = option(op_params_expr) b = pow_expr
+    { binop (mkloc $loc) (mkloc $loc(op)) op ?params:ps a b }
 
 mul_op:
   | STAR { "*" }
@@ -616,7 +635,8 @@ mul_op:
 
 pow_expr:
   | e = unary_expr { e }
-  | a = unary_expr op = POWOP b = pow_expr { binop (mkloc $loc) (mkloc $loc(op)) op a b }
+  | a = unary_expr op = POWOP ps = option(op_params_expr) b = pow_expr
+    { binop (mkloc $loc) (mkloc $loc(op)) op ?params:ps a b }
 
 unary_expr:
   | e = app_expr { e }
@@ -689,16 +709,22 @@ and_node_pat:
   | p = cmp_pat { p }
   | a = cmp_pat op = ANDAND b = and_node_pat { pnode (mkloc $loc) (mkloc $loc(op)) "&&" [ a; b ] }
 
+op_params_pat:
+  | PARAM_LBRACKET p = pattern RBRACKET
+    { match p.ppat_desc with Ppat_tuple l -> l | _ -> [ p ] }
+
 cmp_pat:
   | p = concat_pat { p }
-  | a = cmp_pat op = cmp_pat_op b = concat_pat { pnode (mkloc $loc) (mkloc $loc(op)) op [ a; b ] }
+  | a = cmp_pat op = cmp_pat_op ps = option(op_params_pat) b = concat_pat
+    { pnode (mkloc $loc) (mkloc $loc(op)) op ?params:ps [ a; b ] }
 
 cmp_pat_op:
   | op = CMPOP { op }
 
 concat_pat:
   | p = cons_pat { p }
-  | a = cons_pat op = CONCATOP b = concat_pat { pnode (mkloc $loc) (mkloc $loc(op)) op [ a; b ] }
+  | a = cons_pat op = CONCATOP ps = option(op_params_pat) b = concat_pat
+    { pnode (mkloc $loc) (mkloc $loc(op)) op ?params:ps [ a; b ] }
 
 cons_pat:
   | p = add_pat { p }
@@ -707,15 +733,18 @@ cons_pat:
 
 add_pat:
   | p = mul_pat { p }
-  | a = add_pat op = add_op b = mul_pat { pnode (mkloc $loc) (mkloc $loc(op)) op [ a; b ] }
+  | a = add_pat op = add_op ps = option(op_params_pat) b = mul_pat
+    { pnode (mkloc $loc) (mkloc $loc(op)) op ?params:ps [ a; b ] }
 
 mul_pat:
   | p = pow_pat { p }
-  | a = mul_pat op = mul_op b = pow_pat { pnode (mkloc $loc) (mkloc $loc(op)) op [ a; b ] }
+  | a = mul_pat op = mul_op ps = option(op_params_pat) b = pow_pat
+    { pnode (mkloc $loc) (mkloc $loc(op)) op ?params:ps [ a; b ] }
 
 pow_pat:
   | p = unary_pat { p }
-  | a = unary_pat op = POWOP b = pow_pat { pnode (mkloc $loc) (mkloc $loc(op)) op [ a; b ] }
+  | a = unary_pat op = POWOP ps = option(op_params_pat) b = pow_pat
+    { pnode (mkloc $loc) (mkloc $loc(op)) op ?params:ps [ a; b ] }
 
 unary_pat:
   | p = app_pat { p }

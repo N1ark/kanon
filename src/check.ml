@@ -1422,7 +1422,7 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
     mk TTerm (ENode (kind, sort))
   in
   (* an operator on terms, if one of its operands is a term *)
-  let term_op op (args : Syntax.expr list) =
+  let term_op ?explicit_params op (args : Syntax.expr list) =
     let o =
       match find_operator ~arity:(List.length args) op with
       | Some o -> o
@@ -1432,8 +1432,13 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
     in
     let f = o.smart in
     let s = find_global env loc f in
-    (* the leading arguments, in the global scope *)
-    let pre = List.map (expr { env with vars = []; locals = [] }) o.pre in
+    (* explicit [op[p]] parameters are evaluated in [env]; otherwise [o.pre]
+       in the global scope *)
+    let pre =
+      match explicit_params with
+      | Some ps -> ps
+      | None -> List.map (expr { env with vars = []; locals = [] }) o.pre
+    in
     List.iter
       (fun (a : Syntax.expr) -> expect a.eloc ~expected:TTerm a.ety)
       args;
@@ -1671,14 +1676,39 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
                 error a.pexp_loc "labelled arguments are not supported")
           args
       in
-      match (op, args) with
-      | ("=" | "<>"), [ a; b ] ->
+      let op_params_count =
+        List.find_map
+          (fun (a : attribute) ->
+            if a.attr_name.txt = "op_params" then
+              match a.attr_payload with
+              | PStr
+                  [
+                    {
+                      pstr_desc =
+                        Pstr_eval
+                          ({ pexp_desc = Pexp_constant (Pconst_integer (s, _)); _ }, _);
+                      _;
+                    };
+                  ] ->
+                  Some (int_of_string s)
+              | _ -> None
+            else None)
+          e.pexp_attributes
+      in
+      match (op, op_params_count, args) with
+      | op, Some k, args when List.length args = k + 2 ->
+          let ps = List.filteri (fun i _ -> i < k) args in
+          let ops = List.filteri (fun i _ -> i >= k) args in
+          let ps = List.map (expr env) ps in
+          let ops = List.map (expr env) ops in
+          term_op ~explicit_params:ps op ops
+      | ("=" | "<>"), None, [ a; b ] ->
           let a = expr env a in
           let b = expr env ~expected:a.ety b in
           if not (eq_ty a.ety) then
             error loc "equality is not allowed at type %a" pp_ty a.ety;
           mk TBool (EBinop ((if op = "=" then Eq else Ne), a, b))
-      | op, [ a; b ] when is_operator ~arity:2 op -> (
+      | op, None, [ a; b ] when is_operator ~arity:2 op -> (
           let a = expr env a in
           let b = expr env b in
           if is_term a || is_term b then term_op op [ a; b ]
@@ -1695,7 +1725,7 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
                     expect b.eloc ~expected:arg b.ety;
                     mk ret (EBinop (o, a, b))
                 | _ -> value_error env loc op [ a.ety; b.ety ]))
-      | op, [ a ] when is_operator ~arity:1 op -> (
+      | op, None, [ a ] when is_operator ~arity:1 op -> (
           let a = expr env a in
           if is_term a then term_op op [ a ]
           else
@@ -1708,7 +1738,7 @@ let rec expr env ?expected (e : expression) : Syntax.expr =
                     expect a.eloc ~expected:arg a.ety;
                     mk ret (EUnop ((if op = "not" then Not else Neg), a))
                 | _ -> value_error env loc op [ a.ety ]))
-      | f, args -> (
+      | f, _, args -> (
           match (List.assoc_opt f env.locals, List.assoc_opt f env.vars) with
           | Some s, _ -> call f s (fun a -> ELocalCall (f, a)) args
           | None, Some t when !in_no_lean ->
@@ -3517,10 +3547,40 @@ let desugar_ops =
       match p.ppat_desc with
       | Ppat_construct ({ txt = Lident sym; loc }, Some (vars, arg))
         when is_operator ~arity:1 sym || is_operator ~arity:2 sym -> (
-          let arity, operands =
-            match arg.ppat_desc with
-            | Ppat_tuple l when not (is_operator ~arity:1 sym) -> (2, l)
-            | _ -> (1, [ arg ])
+          let op_params_count =
+            List.find_map
+              (fun (a : attribute) ->
+                if a.attr_name.txt = "op_params" then
+                  match a.attr_payload with
+                  | PStr
+                      [
+                        {
+                          pstr_desc =
+                            Pstr_eval
+                              ( { pexp_desc = Pexp_constant (Pconst_integer (s, _)); _ },
+                                _ );
+                          _;
+                        };
+                      ] ->
+                      Some (int_of_string s)
+                  | _ -> None
+                else None)
+              p.ppat_attributes
+          in
+          let rest_attrs =
+            List.filter
+              (fun (a : attribute) -> a.attr_name.txt <> "op_params")
+              p.ppat_attributes
+          in
+          let arity, explicit_params, operands =
+            match (op_params_count, arg.ppat_desc) with
+            | Some k, Ppat_tuple l ->
+                let ps = List.filteri (fun i _ -> i < k) l in
+                let ops = List.filteri (fun i _ -> i >= k) l in
+                (List.length ops, Some ps, ops)
+            | None, Ppat_tuple l when not (is_operator ~arity:1 sym) ->
+                (2, None, l)
+            | _ -> (1, None, [ arg ])
           in
           match find_operator ~arity sym with
           | None ->
@@ -3528,14 +3588,22 @@ let desugar_ops =
           | Some o ->
               let c = Option.get (find_constr o.node) in
               let params =
-                match o.params with
-                | [] -> List.map (fun _ -> mk Ppat_any) c.c_args
-                | ps -> List.map pat_of_param ps
+                match explicit_params with
+                | Some ps ->
+                    if List.length ps <> List.length c.c_args then
+                      error loc "%s expects %d parameter(s)" o.node
+                        (List.length c.c_args);
+                    ps
+                | None -> (
+                    match o.params with
+                    | [] -> List.map (fun _ -> mk Ppat_any) c.c_args
+                    | ps -> List.map pat_of_param ps)
               in
               let args = params @ operands in
               let arg = match args with [ a ] -> a | l -> mk (Ppat_tuple l) in
               {
                 p with
+                ppat_attributes = rest_attrs;
                 ppat_desc =
                   Ppat_construct ({ txt = Lident o.node; loc }, Some (vars, arg));
               })

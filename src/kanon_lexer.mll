@@ -78,6 +78,22 @@ let right_ok (lexbuf : Lexing.lexbuf) =
   || match Bytes.get lexbuf.lex_buffer i with
      | ' ' | '\t' | '\r' | '\n' | ')' | ']' | '}' | ',' | ';' -> true
      | _ -> false
+
+(* Whether the lexeme is immediately followed by '[' starting operator parameters
+   (not "[|" or "[@"). *)
+let followed_by_param (lexbuf : Lexing.lexbuf) =
+  let i = lexbuf.lex_curr_pos in
+  i < lexbuf.lex_buffer_len
+  && Bytes.get lexbuf.lex_buffer i = '['
+  && not
+       (i + 1 < lexbuf.lex_buffer_len
+       &&
+       match Bytes.get lexbuf.lex_buffer (i + 1) with
+       | '|' | '@' -> true
+       | _ -> false)
+
+let right_ok_op (lexbuf : Lexing.lexbuf) =
+  right_ok lexbuf || followed_by_param lexbuf
 }
 
 let ident_char = ['a'-'z' 'A'-'Z' '0'-'9' '_' '\'']
@@ -127,7 +143,7 @@ rule token = parse
   | "[@" { LBRACKETAT }
   | '(' { LPAREN }
   | ')' { RPAREN }
-  | '[' { LBRACKET }
+  | '[' { if left_ok lexbuf then LBRACKET else PARAM_LBRACKET }
   | ']' { RBRACKET }
   | '{' { LBRACE }
   | '}' { RBRACE }
@@ -154,7 +170,7 @@ and operator s left = parse
       | COLON | DOT | HASH -> t
       | MINUS | PREFIXOP _ ->
           if not left then bad ()
-          else if right_ok lexbuf then t
+          else if right_ok_op lexbuf then t
           else if t = MINUS then UMINUS
           else t
       | _ ->
@@ -163,9 +179,9 @@ and operator s left = parse
             lexbuf.lex_curr_pos <- lexbuf.lex_curr_pos + w;
             lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_cnum = lexbuf.lex_curr_p.pos_cnum + w };
             match word_op s with
-            | Some t when left && right_ok lexbuf -> t
+            | Some t when left && right_ok_op lexbuf -> t
             | _ -> bad ())
-          else if left && right_ok lexbuf then t
+          else if left && right_ok_op lexbuf then t
           else bad () }
 
 (* The symbolic operators, as long as possible *)
