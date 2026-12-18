@@ -611,8 +611,12 @@ let fn ctx ft (f : fn) =
     | [] -> pf ft " ()"
     | ps -> List.iter (fun (x, t) -> pf ft " (%s : %a)" (id x) ocaml_ty t) ps
   in
+  let body ft e =
+    if f.extensible then pf ft "(%a [@@warning \"-11\"])" (expr ctx) e
+    else expr ctx ft e
+  in
   pf ft "%s%a : %a =@;<1 2>%a" (flat_name f.name) params f.params ocaml_ty f.ret
-    (expr ctx) f.body
+    body f.body
 
 (** The primitives that [expr] compiles inline. *)
 let inline_prims = [ "type_of"; "tag_le" ]

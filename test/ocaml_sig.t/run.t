@@ -23,14 +23,14 @@ type is its `[@ocaml]` type, and a record or a variant is an abstract type of
   $ ls out/Generated
   sig.ml
   $ grep -n "^open\|^module\|type raw\|type flags\|val \(add\|mk_var\|map_children\) " out/Generated/sig.ml
-  4:module Tag = struct
-  9:module type S = sig
-  11:  type raw
-  12:  type raw_ty
-  21:  type flags
-  57:  val map_children : (raw -> raw) -> raw -> raw
-  72:    val mk_var : string -> 'a ty -> 'a t
-  73:    val add : flags -> [< Tag.tint ] t -> [< Tag.tint ] t -> [> Tag.tint ] t
+  6:module Tag = struct
+  11:module type S = sig
+  13:  type raw
+  14:  type raw_ty
+  23:  type flags
+  59:  val map_children : (raw -> raw) -> raw -> raw
+  74:    val mk_var : string -> 'a ty -> 'a t
+  75:    val add : flags -> [< Tag.tint ] t -> [< Tag.tint ] t -> [> Tag.tint ] t
   $ kanon ocaml --sig --check out skel.knl
 
 The typed interface of a language that has those modules satisfies it,

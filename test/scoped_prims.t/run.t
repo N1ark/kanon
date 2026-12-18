@@ -33,8 +33,8 @@ both.
   $ cp g1/Generated/l1_*.ml g2/Generated/l2_*.ml .
   $ grep "smt_int" l1_rules.ml
     let enc_smt_int : Z.t -> sexp = (Z.to_string)
-        | { kind = Int (z); _ } -> (enc_smt_int z)
-        | _ -> (enc_smt_int Z.zero)
+         | { kind = Int (z); _ } -> (enc_smt_int z)
+         | _ -> (enc_smt_int Z.zero)
     let smt_int = Kanon_flat.enc_smt_int
   $ cat > main.ml <<'ML'
   > let () =

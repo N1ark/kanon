@@ -29,17 +29,17 @@ with a sort or has no term; `eq_untyped`, which is `[@untyped]`, takes terms of
 any tags; with `[@@@traversals]`, it has the traversals:
 
   $ grep -n "val \(v_true\|v_false\|zero\|value\|eq_untyped\|equal\|compare\|hash\|type_of\|map_children\|resimplify\) " typed.ml
-  39:  val type_of : 'a t -> 'a ty
-  42:  val equal : 'a t -> 'b t -> bool
-  45:  val compare : 'a t -> 'b t -> int
-  48:  val hash : 'a t -> int
-  57:  val map_children : (raw -> raw) -> raw -> raw
-  62:  val resimplify : raw -> raw
-  73:    val v_true : [> Tag.tbool ] t
-  74:    val v_false : [> Tag.tbool ] t
-  80:    val eq_untyped : _ t -> _ t -> [> Tag.tbool ] t
-  109:    val zero : [> Tag.tint ] t
-  111:    val value : _ t -> Z.t
+  41:  val type_of : 'a t -> 'a ty
+  44:  val equal : 'a t -> 'b t -> bool
+  47:  val compare : 'a t -> 'b t -> int
+  50:  val hash : 'a t -> int
+  59:  val map_children : (raw -> raw) -> raw -> raw
+  64:  val resimplify : raw -> raw
+  75:    val v_true : [> Tag.tbool ] t
+  76:    val v_false : [> Tag.tbool ] t
+  82:    val eq_untyped : _ t -> _ t -> [> Tag.tbool ] t
+  111:    val zero : [> Tag.tint ] t
+  113:    val value : _ t -> Z.t
   $ cat > main.ml <<'ML'
   > module T = (Typed.Derived : Typed.S)
   > open T

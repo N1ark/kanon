@@ -40,15 +40,15 @@ puts its cases together.
   >   kanon lean out all.knl && cat out/Generated/Kanon/*/Model.lean | grep -n 'some ((\(5\|7\) : Int))'
   > done
   === _ -> 0
-  11:        (Z.of_int (5))
-  14:        (Z.of_int (7))
-  15:      | _ -> Z.zero
+  11:         (Z.of_int (5))
+  14:         (Z.of_int (7))
+  15:       | _ -> Z.zero
   28:    then some ((5 : Int))
   70:    (if (decide (kanon__1 = (3 : Int))) then some ((7 : Int)) else none))
   === _, _, _ -> 0
-  11:        (Z.of_int (5))
-  14:        (Z.of_int (7))
-  15:      | (_, _, _) -> Z.zero
+  11:         (Z.of_int (5))
+  14:         (Z.of_int (7))
+  15:       | (_, _, _) -> Z.zero
   28:    then some ((5 : Int))
   70:    (if (decide (kanon__1 = (3 : Int))) then some ((7 : Int)) else none))
 
@@ -69,21 +69,21 @@ puts its cases together.
   >   kanon lean out all.knl && cat out/Generated/Kanon/*/Model.lean | grep -n 'some ((\(5\|7\) : Int))'
   > done
   === _ -> 0
-  11:        (Z.of_int (5))
-  14:        (Z.of_int (7))
-  15:      | _ -> Z.zero
+  11:         (Z.of_int (5))
+  14:         (Z.of_int (7))
+  15:       | _ -> Z.zero
   28:    then some ((5 : Int))
   70:    (if (decide (kanon__1 = (3 : Int))) then some ((7 : Int)) else none))
   === (_, _), _ -> 0
-  11:        (Z.of_int (5))
-  14:        (Z.of_int (7))
-  15:      | ((_, _), _) -> Z.zero
+  11:         (Z.of_int (5))
+  14:         (Z.of_int (7))
+  15:       | ((_, _), _) -> Z.zero
   28:    then some ((5 : Int))
   70:    (if (decide (kanon__1 = (3 : Int))) then some ((7 : Int)) else none))
   === _, _ -> 0
-  11:        (Z.of_int (5))
-  14:        (Z.of_int (7))
-  15:      | (_, _) -> Z.zero
+  11:         (Z.of_int (5))
+  14:         (Z.of_int (7))
+  15:       | (_, _) -> Z.zero
   28:    then some ((5 : Int))
   70:    (if (decide (kanon__1 = (3 : Int))) then some ((7 : Int)) else none))
 

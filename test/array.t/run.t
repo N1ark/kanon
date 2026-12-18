@@ -110,15 +110,15 @@ one:
 
   $ sed 's|^\[@@@ocaml_prims "Prims"\]|&\n[@@@ocaml_rules "Rules"]|' lang.knl > typed.knl
   $ kanon ocaml out typed.knl && cat out/Generated/typed.ml | grep -n 'Iarray'
-  59:    val mk_vec : (Z.t Iarray.t) -> [> Tag.tvec ] t
-  62:    val as_vec : _ t -> (Z.t Iarray.t) option
-  72:    val swap : (Z.t Iarray.t) -> Z.t -> Z.t -> (Z.t Iarray.t)
-  73:    val of_list : (Z.t list) -> (Z.t Iarray.t)
-  74:    val to_list : (Z.t Iarray.t) -> (Z.t list)
-  75:    val size : (((Z.t * bool) Iarray.t) Iarray.t) -> Z.t
-  76:    val lit : Z.t -> (Z.t Iarray.t)
-  77:    val empty : (Z.t Iarray.t) -> (Z.t Iarray.t)
-  78:    val same : (Z.t Iarray.t) -> (Z.t Iarray.t) -> bool
+  61:    val mk_vec : (Z.t Iarray.t) -> [> Tag.tvec ] t
+  64:    val as_vec : _ t -> (Z.t Iarray.t) option
+  74:    val swap : (Z.t Iarray.t) -> Z.t -> Z.t -> (Z.t Iarray.t)
+  75:    val of_list : (Z.t list) -> (Z.t Iarray.t)
+  76:    val to_list : (Z.t Iarray.t) -> (Z.t list)
+  77:    val size : (((Z.t * bool) Iarray.t) Iarray.t) -> Z.t
+  78:    val lit : Z.t -> (Z.t Iarray.t)
+  79:    val empty : (Z.t Iarray.t) -> (Z.t Iarray.t)
+  80:    val same : (Z.t Iarray.t) -> (Z.t Iarray.t) -> bool
 
 The types define the structural equality and hash of a node with an array
 argument.
