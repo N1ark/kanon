@@ -61,5 +61,5 @@ Format in place, then `--check` passes (idempotent):
   rule add : Add (ck, (v1 : TBitVector n), v2) =
     | lits: #l + #r -> mk n (l + r)
     (* associative fold *)
-    | assoc: x +[c] #a + #b when c.signed -> x +[c] mk n (a + b)
+    | assoc: (x +[c] #a) + #b when c.signed -> x +[c] mk n (a + b)
 

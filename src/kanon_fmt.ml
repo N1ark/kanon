@@ -425,7 +425,8 @@ and expr_prec words (e : expression) =
       else 12)
   | Pexp_apply _ | Pexp_construct (_, Some _) | Pexp_assert _ -> (
       match e.pexp_desc with
-      | Pexp_construct ({ txt = Lident "::"; _ }, Some _) -> 7
+      | Pexp_construct ({ txt = Lident "::"; _ }, Some _) ->
+          if Option.is_some (is_list_expr e) then 13 else 7
       | _ -> 12)
   | _ -> 13
 
@@ -492,15 +493,15 @@ and pp_expr_no_comments ft e =
   pp_expr ~words:(Hashtbl.create 1) ~cs:(make_comments []) ~prec:0 ft e
 
 and pp_expr ~words ~cs ~prec ft (e : expression) =
-  pp_expr' ~words ~cs ~in_match_arm:false ~prec ft e
+  pp_expr' ~words ~cs ~in_match_arm:false ~trail:"" ~prec ft e
 
 and pp_expr_arm ~words ~cs ~prec ft (e : expression) =
-  pp_expr' ~words ~cs ~in_match_arm:true ~prec ft e
+  pp_expr' ~words ~cs ~in_match_arm:true ~trail:"" ~prec ft e
 
-and pp_expr' ~words ~cs ~in_match_arm ~prec ft (e : expression) =
-  let wrap cond f =
-    if cond then pf ft "@[<hv 1>(%t)@]" f else f ft
-  in
+and pp_expr_guard ~words ~cs ft (e : expression) =
+  pp_expr' ~words ~cs ~in_match_arm:false ~trail:" ->" ~prec:0 ft e
+
+and pp_expr' ~words ~cs ~in_match_arm ~trail ~prec ft (e : expression) =
   let ep = expr_prec words e in
   let need_parens =
     ep < prec
@@ -509,6 +510,15 @@ and pp_expr' ~words ~cs ~in_match_arm ~prec ft (e : expression) =
        match e.pexp_desc with
        | Pexp_match _ -> true
        | _ -> false)
+  in
+  let trail_handled = ref false in
+  let wrap cond f =
+    if cond then (
+      trail_handled := true;
+      pf ft "@[<hv 1>(%t)%s@]" f trail)
+    else (
+      f ft;
+      if not !trail_handled && trail <> "" then pf ft "%s" trail)
   in
   wrap need_parens (fun ft ->
       match e.pexp_desc with
@@ -525,7 +535,7 @@ and pp_expr' ~words ~cs ~in_match_arm ~prec ft (e : expression) =
           pf ft "@[<hov 2>[ %a ]@]"
             (Format.pp_print_list
                ~pp_sep:(fun ft () -> pf ft ";@ ")
-               (pp_expr ~words ~cs ~prec:2))
+               (pp_expr ~words ~cs ~prec:3))
             es
       | Pexp_construct
           ( { txt = Lident "::"; _ },
@@ -548,7 +558,7 @@ and pp_expr' ~words ~cs ~in_match_arm ~prec ft (e : expression) =
           pf ft "@[<hov 2>[| %a |]@]"
             (Format.pp_print_list
                ~pp_sep:(fun ft () -> pf ft ";@ ")
-               (pp_expr ~words ~cs ~prec:2))
+               (pp_expr ~words ~cs ~prec:3))
             es
       | Pexp_record (fs, None) ->
           pf ft "@[<hov 2>{ %a }@]"
@@ -591,9 +601,32 @@ and pp_expr' ~words ~cs ~in_match_arm ~prec ft (e : expression) =
       | Pexp_sequence (a, b) ->
           pf ft "@[<v>%a;@ %a@]"
             (pp_expr ~words ~cs ~prec:2) a
-            (pp_expr' ~words ~cs ~in_match_arm ~prec:1) b
+            (pp_expr' ~words ~cs ~in_match_arm ~trail:"" ~prec:1) b
       | Pexp_apply ({ pexp_desc = Pexp_ident { txt = Lident op; _ }; _ }, args)
         -> (
+          let is_assoc_op = function
+            | "||" | "&&" | "+" | "*" | "++" | "&" | "|||" | "^" | "+." | "*." ->
+                true
+            | _ -> false
+          in
+          let infix_parts (x : expression) =
+            match x.pexp_desc with
+            | Pexp_apply
+                ({ pexp_desc = Pexp_ident { txt = Lident o; _ }; _ }, rargs) -> (
+                let r = List.map snd rargs in
+                let k =
+                  Option.value ~default:0
+                    (Option.bind
+                       (find_attr "op_params" x.pexp_attributes)
+                       attr_int)
+                in
+                let ps = List.filteri (fun i _ -> i < k) r in
+                let ops = List.filteri (fun i _ -> i >= k) r in
+                match ops with
+                | [ l; r ] when is_infix_op words o -> Some (o, ps, l, r)
+                | _ -> None)
+            | _ -> None
+          in
           let raw_args = List.map snd args in
           let k =
             Option.value ~default:0
@@ -604,32 +637,77 @@ and pp_expr' ~words ~cs ~in_match_arm ~prec ft (e : expression) =
           match ops with
           | [ a; b ] when is_infix_op words op ->
               let p, assoc = infix_prec words op in
-              let lp, rp =
-                match assoc with
-                | `Left -> (p, p + 1)
-                | `Right -> (p + 1, p)
-              in
-              (* Right-hand side of || and && may be an open_expr without parens
-                 (or_rhs / and_rhs), EXCEPT inside a match arm if it's a match. *)
-              let rp =
-                if (op = "||" || op = "&&") && is_open_expr b && not in_match_arm
-                then 0
-                else rp
-              in
-              let pp_op ft =
-                match ps with
-                | [] -> pf ft "%s" op
-                | _ ->
-                    pf ft "%s[%a]" op
-                      (Format.pp_print_list
-                         ~pp_sep:(fun ft () -> pf ft ",@ ")
-                         (pp_expr ~words ~cs ~prec:3))
-                      ps
-              in
-              pf ft "@[<hov 2>%a@ %t %a@]"
-                (pp_expr ~words ~cs ~prec:lp) a
-                pp_op
-                (pp_expr' ~words ~cs ~in_match_arm ~prec:rp) b
+              if ps = [] && is_assoc_op op then
+                (* Flatten consecutive chains of the same associative operator
+                   so [a && b && c] aligns cleanly without a staircase. *)
+                let rec collect (x : expression) =
+                  match infix_parts x with
+                  | Some (o, [], l, r) when o = op ->
+                      if assoc = `Left then collect l @ [ r ]
+                      else l :: collect r
+                  | _ -> [ x ]
+                in
+                let items =
+                  if assoc = `Left then collect a @ [ b ] else a :: collect b
+                in
+                let last_idx = List.length items - 1 in
+                trail_handled := true;
+                pf ft "@[<hov 0>%a%s@]"
+                  (fun ft items ->
+                    List.iteri
+                      (fun i item ->
+                        if i > 0 then pf ft "@ %s " op;
+                        let item_prec =
+                          if
+                            i = last_idx
+                            && (op = "||" || op = "&&")
+                            && is_open_expr item
+                            && not in_match_arm
+                          then 0
+                          else p + 1
+                        in
+                        if i = last_idx then
+                          pp_expr' ~words ~cs ~in_match_arm ~trail:""
+                            ~prec:item_prec ft item
+                        else pp_expr ~words ~cs ~prec:item_prec ft item)
+                      items)
+                  items trail
+              else
+                let lp, rp =
+                  match assoc with
+                  | `Left -> (p, p + 1)
+                  | `Right -> (p + 1, p)
+                in
+                (* Keep explicit parens around mixed or non-associative same-prec
+                   left operands like [(l + r) - l], [(l - r) - l], [(x +[c] a) + b]. *)
+                let lp =
+                  match infix_parts a with
+                  | Some (lo, lps, _, _)
+                    when fst (infix_prec words lo) = p
+                         && (lo <> op || (not (is_assoc_op op)) || ps <> [] || lps <> [])
+                    ->
+                      p + 1
+                  | _ -> lp
+                in
+                let rp =
+                  if (op = "||" || op = "&&") && is_open_expr b && not in_match_arm
+                  then 0
+                  else rp
+                in
+                let pp_op ft =
+                  match ps with
+                  | [] -> pf ft "%s" op
+                  | _ ->
+                      pf ft "%s[%a]" op
+                        (Format.pp_print_list
+                           ~pp_sep:(fun ft () -> pf ft ",@ ")
+                           (pp_expr ~words ~cs ~prec:3))
+                        ps
+                in
+                pf ft "@[<hov 2>%a@ %t %a@]"
+                  (pp_expr ~words ~cs ~prec:lp) a
+                  pp_op
+                  (pp_expr' ~words ~cs ~in_match_arm ~trail:"" ~prec:rp) b
           | [ a ] when k = 0 && op = "~-" ->
               pf ft "-%a" (pp_expr ~words ~cs ~prec:11) a
           | [ a ] when k = 0 && op = "not" ->
@@ -674,44 +752,51 @@ and pp_expr' ~words ~cs ~in_match_arm ~prec ft (e : expression) =
           let rhs_needs_parens =
             match rhs.pexp_desc with Pexp_match _ -> true | _ -> false
           in
-          pf ft "@[<v>@[<hv 2>let %t =@ %t@] in@ %a@]" pp_lhs
+          pf ft "@[<v>@[<hv>@[<hv 2>@[<hov 2>let %t =@]@ %t@]@ in@]@ %a@]" pp_lhs
             (fun ft ->
               if rhs_needs_parens then
                 pf ft "@[<hv 1>(%a)@]" (pp_expr ~words ~cs ~prec:0) rhs
               else pp_expr ~words ~cs ~prec:0 ft rhs)
-            (pp_expr' ~words ~cs ~in_match_arm ~prec:0) body
+            (pp_expr' ~words ~cs ~in_match_arm ~trail:"" ~prec:0) body
       | Pexp_ifthenelse (c, t, Some f) ->
           emit_inner_comments_before cs ft e.pexp_loc.loc_start;
-          let rec pp_if_chain ft (c, t, f) =
-            let t_parens =
-              match t.pexp_desc with Pexp_match _ -> true | _ -> false
-            in
-            let pp_branch ft b =
-              if t_parens then
-                pf ft "@[<hv 1>(%a)@]" (pp_expr ~words ~cs ~prec:0) b
-              else pp_expr' ~words ~cs ~in_match_arm ~prec:0 ft b
-            in
+          let rec collect_if (c, t, f) =
             match f.pexp_desc with
             | Pexp_ifthenelse (c2, t2, Some f2) ->
-                pf ft "@[<hv 2>if %a then@ %a@]@ else %a"
-                  (pp_expr ~words ~cs ~prec:0) c
-                  pp_branch t
-                  pp_if_chain (c2, t2, f2)
-            | _ ->
-                let f_parens =
-                  match f.pexp_desc with
-                  | Pexp_match _ when in_match_arm -> true
-                  | _ -> false
-                in
-                pf ft "@[<hv>@[<hv 2>if %a then@ %a@]@ @[<hv 2>else@ %t@]@]"
-                  (pp_expr ~words ~cs ~prec:0) c
-                  pp_branch t
-                  (fun ft ->
-                    if f_parens then
-                      pf ft "@[<hv 1>(%a)@]" (pp_expr ~words ~cs ~prec:0) f
-                    else pp_expr' ~words ~cs ~in_match_arm ~prec:0 ft f)
+                let branches, final = collect_if (c2, t2, f2) in
+                ((c, t) :: branches, final)
+            | _ -> ([ (c, t) ], f)
           in
-          pf ft "@[<hv>%a@]" pp_if_chain (c, t, f)
+          let branches, final = collect_if (c, t, f) in
+          let pp_branch ~is_else ft b =
+            let needs_parens =
+              match b.pexp_desc with
+              | Pexp_match _ -> (not is_else) || in_match_arm
+              | _ -> false
+            in
+            if needs_parens then
+              pf ft "@[<hv 1>(%a)@]" (pp_expr ~words ~cs ~prec:0) b
+            else pp_expr' ~words ~cs ~in_match_arm ~trail:"" ~prec:0 ft b
+          in
+          (match branches with
+          | [ (c1, t1) ] ->
+              pf ft "@[<hv>@[<hv 2>if %a then@ %a@]@ @[<hv 2>else@ %a@]@]"
+                (pp_expr ~words ~cs ~prec:0) c1
+                (pp_branch ~is_else:false) t1
+                (pp_branch ~is_else:true) final
+          | _ ->
+              pf ft "@[<v>%a@ @[<hv 2>else@ %a@]@]"
+                (fun ft bs ->
+                  List.iteri
+                    (fun i (ci, ti) ->
+                      if i > 0 then pf ft "@ ";
+                      pf ft "@[<hv 2>%s %a then@ %a@]"
+                        (if i = 0 then "if" else "else if")
+                        (pp_expr ~words ~cs ~prec:0) ci
+                        (pp_branch ~is_else:false) ti)
+                    bs)
+                branches
+                (pp_branch ~is_else:true) final)
       | Pexp_match (scrut, cases) ->
           emit_inner_comments_before cs ft e.pexp_loc.loc_start;
           pf ft "@[<v>match %a with@ %a@]"
@@ -823,6 +908,30 @@ and pp_pat' ~words ~cs ~top_tuple ~prec ft (p : pattern) =
         | Ppat_any -> pf ft "#_"
         | _ -> pf ft "#%a" (pp_pat ~words ~cs ~prec:13) arg)
     | Ppat_construct ({ txt = Lident op; _ }, Some (_, arg)) -> (
+        let is_assoc_op = function
+          | "||" | "&&" | "+" | "*" | "++" | "&" | "|||" | "^" | "+." | "*." ->
+              true
+          | _ -> false
+        in
+        let pat_infix_parts (q : pattern) =
+          match q.ppat_desc with
+          | Ppat_construct ({ txt = Lident o; _ }, Some (_, qarg)) -> (
+              let k =
+                Option.value ~default:0
+                  (Option.bind
+                     (find_attr "op_params" q.ppat_attributes)
+                     attr_int)
+              in
+              let qargs =
+                match qarg.ppat_desc with Ppat_tuple l -> l | _ -> [ qarg ]
+              in
+              let qps = List.filteri (fun i _ -> i < k) qargs in
+              let qops = List.filteri (fun i _ -> i >= k) qargs in
+              match qops with
+              | [ l; r ] when is_infix_op words o -> Some (o, qps, l, r)
+              | _ -> None)
+          | _ -> None
+        in
         let k =
           Option.value ~default:0
             (Option.bind (find_attr "op_params" p.ppat_attributes) attr_int)
@@ -839,6 +948,18 @@ and pp_pat' ~words ~cs ~top_tuple ~prec ft (p : pattern) =
               match assoc with
               | `Left -> (pr, pr + 1)
               | `Right -> (pr + 1, pr)
+            in
+            (* Keep explicit parens around mixed, non-associative, or
+               parameterised same-precedence left operands like [(l + r) - l],
+               [(l - r) - l], [(x +[c] #a) + #b]. *)
+            let lp =
+              match pat_infix_parts a with
+              | Some (lo, lps, _, _)
+                when fst (infix_prec words lo) = pr
+                     && (lo <> op || (not (is_assoc_op op)) || ps <> [] || lps <> [])
+                ->
+                  pr + 1
+              | _ -> lp
             in
             let pp_op ft =
               match ps with
@@ -873,6 +994,17 @@ and pp_pat' ~words ~cs ~top_tuple ~prec ft (p : pattern) =
   in
   wrap need_parens with_attrs
 
+and flatten_or_pat (p : pattern) =
+  match p.ppat_desc with
+  | Ppat_or (a, b) -> flatten_or_pat a @ flatten_or_pat b
+  | _ -> [ p ]
+
+and has_comment_in_range cs start_cnum end_cnum =
+  List.exists
+    (fun (c : comment) ->
+      c.start_pos.pos_cnum >= start_cnum && c.start_pos.pos_cnum < end_cnum)
+    cs.rest
+
 and pp_case ~words ~cs ft (c : case) =
   emit_inner_comments_before cs ft c.pc_lhs.ppat_loc.loc_start;
   let rname =
@@ -880,10 +1012,6 @@ and pp_case ~words ~cs ft (c : case) =
   in
   let lhs =
     { c.pc_lhs with ppat_attributes = drop_attrs [ "r" ] c.pc_lhs.ppat_attributes }
-  in
-  let pp_head ft =
-    (match rname with Some r -> pf ft "%s: " r | None -> ());
-    pp_pat_top ~words ~cs ft lhs
   in
   let pp_body ft =
     let needs_parens =
@@ -893,14 +1021,58 @@ and pp_case ~words ~cs ft (c : case) =
       pf ft "@[<hv 1>(%a)@]" (pp_expr ~words ~cs ~prec:0) c.pc_rhs
     else pp_expr_arm ~words ~cs ~prec:0 ft c.pc_rhs
   in
-  match c.pc_guard with
-  | None ->
-      pf ft "@[<hv 4>| @[<hov 2>%t@] ->@ %t@]" pp_head pp_body
-  | Some g ->
-      pf ft "@[<hv 4>| @[<hv 2>@[<hov 2>%t@]@ @[<hov 2>when %a@]@] ->@ %t@]"
-        pp_head
-        (pp_expr ~words ~cs ~prec:0) g
-        pp_body
+  let or_alts =
+    match (rname, lhs.ppat_desc) with
+    | None, Ppat_or _ -> flatten_or_pat lhs
+    | _ -> [ lhs ]
+  in
+  let multiline_or =
+    match or_alts with
+    | _ :: _ :: _ :: _ -> true
+    | [ _; _ ] ->
+        has_comment_in_range cs lhs.ppat_loc.loc_start.pos_cnum
+          lhs.ppat_loc.loc_end.pos_cnum
+    | _ -> false
+  in
+  if multiline_or then
+    let rec split_last = function
+      | [ x ] -> ([], x)
+      | x :: xs ->
+          let init, last = split_last xs in
+          (x :: init, last)
+      | [] -> assert false
+    in
+    let init, last = split_last or_alts in
+    pf ft "@[<v>";
+    List.iter
+      (fun alt ->
+        emit_inner_comments_before cs ft alt.ppat_loc.loc_start;
+        pf ft "| @[<hov 2>%a@]@ " (pp_pat_top ~words ~cs) alt)
+      init;
+    emit_inner_comments_before cs ft last.ppat_loc.loc_start;
+    (match c.pc_guard with
+    | None ->
+        pf ft "@[<hv 4>| @[<hov 2>%a ->@]@ %t@]"
+          (pp_pat_top ~words ~cs) last pp_body
+    | Some g ->
+        pf ft "@[<hv 4>| @[<hv 2>@[<hov 2>%a@]@ @[<hov 2>when %a@]@]@ %t@]"
+          (pp_pat_top ~words ~cs) last
+          (pp_expr_guard ~words ~cs) g
+          pp_body);
+    pf ft "@]"
+  else
+    let pp_head ft =
+      (match rname with Some r -> pf ft "%s: " r | None -> ());
+      pp_pat_top ~words ~cs ft lhs
+    in
+    match c.pc_guard with
+    | None ->
+        pf ft "@[<hv 4>| @[<hov 2>%t ->@]@ %t@]" pp_head pp_body
+    | Some g ->
+        pf ft "@[<hv 4>| @[<hv 2>@[<hov 2>%t@]@ @[<hov 2>when %a@]@]@ %t@]"
+          pp_head
+          (pp_expr_guard ~words ~cs) g
+          pp_body
 
 and pp_cases ~words ~cs ft cases =
   Format.pp_print_list
