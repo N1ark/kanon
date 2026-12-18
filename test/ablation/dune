@@ -1,0 +1,74 @@
+; Runtime tests for --hashcons=off, --instrument-rules, --no-comm-order, and --no-rules.
+
+(rule
+ (deps lang.knl arith.knl arith.kn)
+ (targets
+  (dir gen_hc_off))
+ (action
+  (run %{bin:kanon} ocaml --hashcons=off gen_hc_off lang.knl)))
+
+(rule
+ (copy gen_hc_off/Generated/types.ml hc_off_types.gen.ml))
+
+(rule
+ (copy gen_hc_off/Generated/rules.ml hc_off_rules.gen.ml))
+
+(rule
+ (deps lang.knl arith.knl arith.kn groups.map)
+ (targets
+  (dir gen_inst))
+ (action
+  (run
+   %{bin:kanon}
+   ocaml
+   --group-map=groups.map
+   --instrument-rules
+   gen_inst
+   lang.knl)))
+
+(rule
+ (copy gen_inst/Generated/types.ml inst_types.gen.ml))
+
+(rule
+ (copy gen_inst/Generated/rules.ml inst_rules.gen.ml))
+
+(rule
+ (deps lang.knl arith.knl arith.kn)
+ (targets
+  (dir gen_no_comm))
+ (action
+  (run %{bin:kanon} ocaml --no-comm-order gen_no_comm lang.knl)))
+
+(rule
+ (copy gen_no_comm/Generated/types.ml no_comm_types.gen.ml))
+
+(rule
+ (copy gen_no_comm/Generated/rules.ml no_comm_rules.gen.ml))
+
+(rule
+ (deps lang.knl arith.knl arith.kn)
+ (targets
+  (dir gen_no_rules))
+ (action
+  (run %{bin:kanon} ocaml --no-rules gen_no_rules lang.knl)))
+
+(rule
+ (copy gen_no_rules/Generated/types.ml no_rules_types.gen.ml))
+
+(rule
+ (copy gen_no_rules/Generated/rules.ml no_rules_rules.gen.ml))
+
+(test
+ (name main)
+ (libraries zarith yojson)
+ (preprocess
+  (pps kanon.ppx_include_file))
+ (preprocessor_deps
+  hc_off_types.gen.ml
+  hc_off_rules.gen.ml
+  inst_types.gen.ml
+  inst_rules.gen.ml
+  no_comm_types.gen.ml
+  no_comm_rules.gen.ml
+  no_rules_types.gen.ml
+  no_rules_rules.gen.ml))

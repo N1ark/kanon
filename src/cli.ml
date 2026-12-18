@@ -10,7 +10,12 @@ exception Usage
 
 let usage err =
   Format.fprintf err "%s@."
-    ("usage: kanon ocaml [--check] [--sig] DIR FILE...\n\
+    ("usage: kanon ocaml [--check] [--sig] [--group-map=FILE]\n\
+     \                   [--disable-group=G]... [--only-group=G]...\n\
+     \                   [--no-rules] [--no-comm-order]\n\
+     \                   [--hashcons=strong|ephemeron|weak|off]\n\
+     \                   [--instrument-rules] [--allow-unsafe-ablation]\n\
+     \                   DIR FILE...\n\
      \       kanon lean [--check] DIR FILE...\n\
      \       kanon fmt [--check] FILE...\n\
      \       kanon lsp\n\
@@ -203,13 +208,15 @@ let rules_module () = Option.value ~default:"Rules" !Syntax.lang.ocaml_rules
     [[@@@ocaml_rules]]), their typed interface ([typed.ml], if the language has
     [[@@@ocaml_rules]]) and their differential tests ([tests.ml], which opens
     the module of the rules). *)
-let ocaml ~check ~err dir ~lang ~sources prog =
+let ocaml ?(ablation = Ablation.default) ~check ~err dir ~lang ~sources prog =
   let l = !Syntax.lang in
   let types = ocaml_file ~default:"types.ml" l.ocaml_types in
   let rules = ocaml_file ~default:"rules.ml" l.ocaml_rules in
-  let p = Lazy.force prog in
+  let p = Ablation.filter_program ablation (Lazy.force prog) in
   let types_text = to_string (Gen_ocaml.types ~sources:lang) in
-  let rules_text = to_string (fun ft -> Gen_ocaml.program ~sources ft p) in
+  let rules_text =
+    to_string (fun ft -> Gen_ocaml.program ~ablation ~sources ft p)
+  in
   let typed =
     if l.ocaml_rules = None then []
     else
@@ -363,20 +370,147 @@ let run args out err =
             files;
           if !ok then 0 else 1
       | cmd :: args when cmd = "ocaml" || cmd = "lean" ->
-          let rec flags (check, sig_) = function
-            | "--check" :: rest when not check -> flags (true, sig_) rest
+          let parse_hashcons = function
+            | "strong" -> `Strong
+            | "ephemeron" -> `Ephemeron
+            | "weak" -> `Weak
+            | "off" -> `Off
+            | s ->
+                fail
+                  "invalid --hashcons value %S (expected strong, ephemeron, \
+                   weak or off)"
+                  s
+          in
+          let split_groups s =
+            let gs =
+              List.filter (fun g -> g <> "") (String.split_on_char ',' s)
+            in
+            if gs = [] then fail "empty group list";
+            gs
+          in
+          let strip_prefix prefix s =
+            if String.starts_with ~prefix s then
+              Some
+                (String.sub s (String.length prefix)
+                   (String.length s - String.length prefix))
+            else None
+          in
+          let rec flags check sig_ group_map_path disable only no_rules no_comm
+              hashcons instrument allow_unsafe = function
+            | "--check" :: rest when not check ->
+                flags true sig_ group_map_path disable only no_rules no_comm
+                  hashcons instrument allow_unsafe rest
             | "--sig" :: rest when cmd = "ocaml" && not sig_ ->
-                flags (check, true) rest
-            | dir :: files -> (check, sig_, dir, files)
+                flags check true group_map_path disable only no_rules no_comm
+                  hashcons instrument allow_unsafe rest
+            | "--no-rules" :: rest when cmd = "ocaml" ->
+                flags check sig_ group_map_path disable only true no_comm
+                  hashcons instrument allow_unsafe rest
+            | "--no-comm-order" :: rest when cmd = "ocaml" ->
+                flags check sig_ group_map_path disable only no_rules true
+                  hashcons instrument allow_unsafe rest
+            | "--instrument-rules" :: rest when cmd = "ocaml" ->
+                flags check sig_ group_map_path disable only no_rules no_comm
+                  hashcons true allow_unsafe rest
+            | "--allow-unsafe-ablation" :: rest when cmd = "ocaml" ->
+                flags check sig_ group_map_path disable only no_rules no_comm
+                  hashcons instrument true rest
+            | "--group-map" :: p :: rest
+              when cmd = "ocaml" && group_map_path = None ->
+                flags check sig_ (Some p) disable only no_rules no_comm hashcons
+                  instrument allow_unsafe rest
+            | "--disable-group" :: g :: rest when cmd = "ocaml" ->
+                flags check sig_ group_map_path
+                  (disable @ split_groups g)
+                  only no_rules no_comm hashcons instrument allow_unsafe rest
+            | "--only-group" :: g :: rest when cmd = "ocaml" ->
+                flags check sig_ group_map_path disable
+                  (only @ split_groups g)
+                  no_rules no_comm hashcons instrument allow_unsafe rest
+            | "--hashcons" :: hc :: rest when cmd = "ocaml" ->
+                flags check sig_ group_map_path disable only no_rules no_comm
+                  (Some (parse_hashcons hc))
+                  instrument allow_unsafe rest
+            | arg :: rest
+              when cmd = "ocaml" && String.starts_with ~prefix:"--" arg -> (
+                match strip_prefix "--group-map=" arg with
+                | Some p when group_map_path = None ->
+                    flags check sig_ (Some p) disable only no_rules no_comm
+                      hashcons instrument allow_unsafe rest
+                | _ -> (
+                    match strip_prefix "--disable-group=" arg with
+                    | Some g ->
+                        flags check sig_ group_map_path
+                          (disable @ split_groups g)
+                          only no_rules no_comm hashcons instrument allow_unsafe
+                          rest
+                    | None -> (
+                        match strip_prefix "--only-group=" arg with
+                        | Some g ->
+                            flags check sig_ group_map_path disable
+                              (only @ split_groups g)
+                              no_rules no_comm hashcons instrument allow_unsafe
+                              rest
+                        | None -> (
+                            match strip_prefix "--hashcons=" arg with
+                            | Some hc ->
+                                flags check sig_ group_map_path disable only
+                                  no_rules no_comm
+                                  (Some (parse_hashcons hc))
+                                  instrument allow_unsafe rest
+                            | None -> raise Usage))))
+            | arg :: _ when String.starts_with ~prefix:"--" arg -> raise Usage
+            | dir :: files ->
+                ( check,
+                  sig_,
+                  group_map_path,
+                  disable,
+                  only,
+                  no_rules,
+                  no_comm,
+                  hashcons,
+                  instrument,
+                  allow_unsafe,
+                  dir,
+                  files )
             | [] -> raise Usage
           in
-          let check, sig_, dir, files = flags (false, false) args in
+          let ( check,
+                sig_,
+                group_map_path,
+                disable_groups,
+                only_groups,
+                no_rules,
+                no_comm_order,
+                hashcons,
+                instrument_rules,
+                allow_unsafe,
+                dir,
+                files ) =
+            flags false false None [] [] false false None false false args
+          in
+          let group_map = Option.map Ablation.load_group_map group_map_path in
+          let ablation : Ablation.config =
+            {
+              group_map;
+              disable_groups;
+              only_groups;
+              no_rules;
+              no_comm_order;
+              instrument_rules;
+              allow_unsafe;
+            }
+          in
+          if cmd = "ocaml" && not sig_ then Ablation.validate_config ablation;
           let { lang; sources; prog; module_only } = load err files in
+          Option.iter
+            (fun hc -> Syntax.lang := { !Syntax.lang with hashcons = hc })
+            hashcons;
           let ok =
             if sig_ then ocaml_sig ~check ~err dir ~lang ~sources prog
             else if cmd = "ocaml" then (
               if sources = [] then raise Usage;
-              ocaml ~check ~err dir ~lang ~sources prog)
+              ocaml ~ablation ~check ~err dir ~lang ~sources prog)
             else
               let has_proof r path =
                 Sys.file_exists

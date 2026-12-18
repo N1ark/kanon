@@ -1,0 +1,12 @@
+@comm = R3
+Bool.eq_untyped.* = CORE
+Bool.and_.* = R2
+Bool.or_.* = R2
+Bool.not_.* = R2
+Bool.ite.* = R2
+Bool.eq.* = R2
+Bool.distinct.* = R2
+Arith.add.lits = R1
+Arith.add.zero = R2
+Arith.sub.lits = R1
+Arith.sub.same = R2

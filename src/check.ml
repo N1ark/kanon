@@ -3113,9 +3113,13 @@ let language (str : structure) =
                    | "hashcons", [ "ephemeron" ] ->
                        lang := { !lang with hashcons = `Ephemeron };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "hashcons", [ "off" ] ->
+                       lang := { !lang with hashcons = `Off };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
                    | "hashcons", _ ->
                        error a.attr_loc
-                         "[@@@@@@hashcons] expects \"ephemeron\", \"weak\" or \"strong\""
+                         "[@@@@@@hashcons] expects \"ephemeron\", \"weak\", \
+                          \"strong\" or \"off\""
                    | "traversals", [] ->
                        lang := { !lang with traversals = true };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)

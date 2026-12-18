@@ -390,6 +390,8 @@ type ctx = {
   public : bool;
       (** the functions are called by their path in the rules module, [Int.add],
           instead of by their name in [Kanon_flat], [int_add] *)
+  prof : (string * string, int) Hashtbl.t option;
+      (** rule-firing counter indices when [--instrument-rules] is active *)
 }
 
 (** The OCaml name of the function [f], as [ctx] calls it. The traversals are
@@ -438,7 +440,8 @@ let rec expr ctx ft (e : expr) =
   | ECall ("array_of_list", [ l ]) -> pf ft "(Stdlib.Iarray.of_list %a)" expr l
   | ECall ("array_to_list", [ a ]) -> pf ft "(Stdlib.Iarray.to_list %a)" expr a
   | ECall ("tag_le", [ a; b ]) ->
-      pf ft "(Stdlib.Int.compare %a.tag %a.tag <= 0)" expr a expr b
+      if !lang.hashcons = `Off then pf ft "(compare_t %a %a <= 0)" expr a expr b
+      else pf ft "(Stdlib.Int.compare %a.tag %a.tag <= 0)" expr a expr b
   | ECall (f, []) ->
       if List.mem f ctx.prims then
         pf ft "%s.%s" (prims_module ()) (id (plain_name f))
@@ -471,7 +474,10 @@ let rec expr ctx ft (e : expr) =
       | Eq | Ne ->
           let neg = if op = Ne then "not " else "" in
           if a.ety = TTerm then
-            if op = Ne then
+            if !lang.hashcons = `Off then
+              if op = Ne then pf ft "(not (equal_t %a %a))" expr a expr b
+              else pf ft "(equal_t %a %a)" expr a expr b
+            else if op = Ne then
               pf ft "(not (Stdlib.Int.equal %a.tag %a.tag))" expr a expr b
             else pf ft "(Stdlib.Int.equal %a.tag %a.tag)" expr a expr b
           else pf ft "(%s(%a %a %a))" neg equal_fn a.ety expr a expr b
@@ -605,6 +611,41 @@ let is_recursive (fns : fn list) =
 (* ---------------------------------------------------------------- *)
 (* Top-level *)
 
+let rec expr_rule_body ctx prof fn_name ft (e : expr) =
+  match e.e with
+  | EAssert (c, body) ->
+      pf ft "@[<v>(assert (%a [@@warning \"-11\"]);@ %a)@]" (expr ctx) c
+        (expr_rule_body ctx prof fn_name)
+        body
+  | ELet (p, rhs, body) ->
+      pf ft "@[<v>(let %a = %a in@ %a%a)@]" pat p (expr ctx) rhs
+        (small_lets body) p
+        (expr_rule_body ctx prof fn_name)
+        body
+  | EMatch (scruts, cases) ->
+      let case ft (c : case) =
+        let arm = Option.value ~default:"default" c.rule in
+        let idx = Hashtbl.find prof (fn_name, arm) in
+        let guard ft = function
+          | None -> ()
+          | Some g -> pf ft "@ when (%a%a)" (small_lets g) c.pat (expr ctx) g
+        in
+        pf ft
+          "@[<hv 2>| %a%a ->@ (Stdlib.Array.unsafe_set Kanon_profile.counts %d \
+           (Stdlib.Array.unsafe_get Kanon_profile.counts %d + 1);@ %a%a)@]@ "
+          pat c.pat guard c.guard idx idx (small_lets c.body) c.pat (expr ctx)
+          c.body
+      in
+      pf ft "@[<v>(match %a with@ %a)@]"
+        (list (expr ctx))
+        scruts (list ~sep:"" case) cases
+  | _ ->
+      let idx = Hashtbl.find prof (fn_name, "default") in
+      pf ft
+        "@[(Stdlib.Array.unsafe_set Kanon_profile.counts %d \
+         (Stdlib.Array.unsafe_get Kanon_profile.counts %d + 1);@ %a)@]"
+        idx idx (expr ctx) e
+
 let fn ctx ft (f : fn) =
   let params ft = function
     | [] when List.mem f.name ctx.consts -> ()
@@ -612,8 +653,11 @@ let fn ctx ft (f : fn) =
     | ps -> List.iter (fun (x, t) -> pf ft " (%s : %a)" (id x) ocaml_ty t) ps
   in
   let body ft e =
-    if f.extensible then pf ft "(%a [@@warning \"-11\"])" (expr ctx) e
-    else expr ctx ft e
+    match (ctx.prof, f.spec) with
+    | Some prof, Some _ -> expr_rule_body ctx prof f.name ft e
+    | _ ->
+        if f.extensible then pf ft "(%a [@@warning \"-11\"])" (expr ctx) e
+        else expr ctx ft e
   in
   pf ft "%s%a : %a =@;<1 2>%a" (flat_name f.name) params f.params ocaml_ty f.ret
     body f.body
@@ -628,7 +672,7 @@ let impl_prims (p : program) = List.filter (fun q -> q.pocaml <> None) p.prims
 (** The context of [expr] for the functions and primitives of [p]: the functions
     without parameters that are not recursive, and the implemented primitives
     without arguments, are constants. *)
-let ctx_of ~public (p : program) =
+let ctx_of ?(prof = None) ~public (p : program) =
   let consts =
     List.concat_map
       (function
@@ -646,6 +690,7 @@ let ctx_of ~public (p : program) =
         p.prims;
     consts;
     public;
+    prof;
   }
 
 (** The primitives that [expr] calls in the module of the primitives, with their
@@ -841,7 +886,10 @@ let sort_makers ft =
     [Kanon_flat_base] or Zarith's [Z], which it calls. *)
 let module_of ?(reserved = []) (loc : Location.t) =
   let m = Option.value (Check.module_of_loc loc) ~default:"Kanon" in
-  if List.mem m ("Kanon_flat" :: "Kanon_flat_base" :: "Z" :: reserved) then
+  if
+    List.mem m
+      ("Kanon_flat" :: "Kanon_flat_base" :: "Kanon_profile" :: "Z" :: reserved)
+  then
     raise
       (Check.Error
          ( loc,
@@ -1499,7 +1547,39 @@ let traversals ft =
        "let for_all_ty_child (f : ty -> bool) (v : ty) : bool =\n\
        \  not (exists_ty_child (fun c -> not (f c)) v)\n\n"
 
-let program ~sources ft (p : program) =
+let emit_profile ft (names : (string * string * string) array) =
+  pf ft "@[<v 2>module Kanon_profile = struct@ ";
+  pf ft "@[<v 2>let names : (string * string * string) array = [|";
+  Array.iter
+    (fun (fn_name, arm_name, group_name) ->
+      pf ft "@ (%S, %S, %S);" fn_name arm_name group_name)
+    names;
+  pf ft "@]@ |]@ @ ";
+  pf ft
+    "let counts : int array = Stdlib.Array.make (Stdlib.Array.length names) 0@ \
+     @ ";
+  pf ft
+    "let reset () = Stdlib.Array.fill counts 0 (Stdlib.Array.length counts) 0@ \
+     @ ";
+  pf ft "@[<v 2>let dump_json (oc : Stdlib.out_channel) : unit =@ ";
+  pf ft "Stdlib.output_string oc \"{\\n  \\\"rules\\\": [\\n\";@ ";
+  pf ft "@[<v 2>Stdlib.Array.iteri@ (fun i (fn_name, arm_name, group_name) ->@ ";
+  pf ft "let c = Stdlib.Array.unsafe_get counts i in@ ";
+  pf ft "if i > 0 then Stdlib.output_string oc \",\\n\";@ ";
+  pf ft
+    "Stdlib.Printf.fprintf oc \"    {\\\"fn\\\": %%S, \\\"arm\\\": %%S, \
+     \\\"group\\\": %%S, \\\"count\\\": %%d}\" fn_name arm_name group_name c)@ \
+     names;@]@ ";
+  pf ft "Stdlib.output_string oc \"\\n  ]\\n}\\n\"@]@ @ ";
+  pf ft "@[<v 2>let () =@ ";
+  pf ft "match Stdlib.Sys.getenv_opt \"KANON_RULE_PROFILE\" with@ ";
+  pf ft "| None | Some \"\" -> ()@ ";
+  pf ft "@[<v 2>| Some path ->@ ";
+  pf ft "Stdlib.at_exit (fun () ->@ ";
+  pf ft "Stdlib.Out_channel.with_open_text path dump_json)@]@]@]@ ";
+  pf ft "end@ @ "
+
+let program ?(ablation = Ablation.default) ~sources ft (p : program) =
   check_prims p;
   let groups = sccs p.fns in
   (* the groups that call the traversals, directly or not, which come after
@@ -1521,7 +1601,11 @@ let program ~sources ft (p : program) =
       [] groups
   in
   let groups = List.filter (fun g -> not (List.memq g after)) groups in
-  let ctx = ctx_of ~public:false p in
+  let prof_info =
+    if ablation.instrument_rules then Some (Ablation.assign_counters ablation p)
+    else None
+  in
+  let ctx = ctx_of ~prof:(Option.map snd prof_info) ~public:false p in
   let mods = module_entries ~reserved:(prims_reserved ()) p in
   check_names p;
   let print_groups groups =
@@ -1542,6 +1626,7 @@ let program ~sources ft (p : program) =
   in
   header ~sources ft;
   prim_sigs ft p;
+  Option.iter (fun (names, _) -> emit_profile ft names) prof_info;
   pf ft "%a@ " ocaml_doc
     "The functions of the language, in one recursive group, by their flat \
      name: the module in lowercase, an underscore, and the name. The modules \
@@ -1702,6 +1787,86 @@ let eq_hash_def ft (d : decl) =
               pf ft "@ @[<hv 4>| %s ->@ %a@]" (pat "a" c) (combine hash)
                 (`Index i :: List.map (fun a -> `Arg a) l))
         cs;
+      pf ft "@]"
+
+(** The structural comparison at type [t], emitted when [--hashcons=off]. *)
+let rec compare_fn ft = function
+  | TInt -> pf ft "Z.compare"
+  | TBool -> pf ft "Stdlib.Bool.compare"
+  | TUnit -> pf ft "Stdlib.Unit.compare"
+  | TTerm -> pf ft "compare_t"
+  | (TKind | TSty | TData _) as t -> pf ft "compare_%s" (decl_of_ty t).d_name
+  | TTuple l ->
+      let xs p = List.mapi (fun i _ -> Printf.sprintf "%s%d" p (i + 1)) l in
+      let items =
+        List.map2
+          (fun t (a, b) -> (Arg t, a, b))
+          l
+          (List.combine (xs "a") (xs "b"))
+      in
+      pf ft "(fun (%s) (%s) -> %a)"
+        (String.concat ", " (xs "a"))
+        (String.concat ", " (xs "b"))
+        chain_compare items
+  | TOption t -> pf ft "(Stdlib.Option.compare %a)" compare_fn t
+  | TList t -> pf ft "(Stdlib.List.compare %a)" compare_fn t
+  | TArray t -> pf ft "(Stdlib.Iarray.compare %a)" compare_fn t
+  | TArrow _ -> invalid_arg "Gen_ocaml.compare_fn: a function type"
+
+and cmp_item ft = function
+  | Small, a, b -> pf ft "Stdlib.Int.compare %s %s" a b
+  | Arg t, a, b -> pf ft "%a %s %s" compare_fn t a b
+
+and chain_compare ft = function
+  | [] -> pf ft "0"
+  | [ item ] -> cmp_item ft item
+  | item :: rest ->
+      pf ft "@[<hv>(let c = %a in@ if c <> 0 then c else %a)@]" cmp_item item
+        chain_compare rest
+
+(** Structural [compare_d] for the type [d], emitted when [--hashcons=off]. *)
+let compare_def ft (d : decl) =
+  let n = d.d_name in
+  let ty = id n in
+  let args x (c : constr) =
+    List.mapi (fun i a -> (a, Printf.sprintf "%s%d" x (i + 1))) c.c_args
+  in
+  let pat x (c : constr) =
+    match args x c with
+    | [] -> c.c_name
+    | [ (_, a) ] -> Printf.sprintf "%s %s" c.c_name a
+    | l ->
+        Printf.sprintf "%s (%s)" c.c_name (String.concat ", " (List.map snd l))
+  in
+  match (constrs_of d, d.d_fields) with
+  | [], [] when d.d_ocaml = None ->
+      pf ft "and compare_%s (_ : %s) (_ : %s) = 0" n ty ty
+  | [], [] ->
+      pf ft "and compare_%s (a : %s) (b : %s) = Stdlib.compare a b" n ty ty
+  | [], fields ->
+      let fs x = List.map (fun (f, t) -> (Arg t, x ^ "." ^ id f)) fields in
+      pf ft "@[<hv 2>and compare_%s (a : %s) (b : %s) =@ %a@]" n ty ty
+        chain_compare
+        (List.map2 (fun (t, a) (_, b) -> (t, a, b)) (fs "a") (fs "b"))
+  | cs, _ ->
+      pf ft "@[<v 2>and compare_%s (a : %s) (b : %s) =@ match (a, b) with" n ty
+        ty;
+      List.iter
+        (fun c ->
+          pf ft "@ @[<hv 4>| %s, %s ->@ %a@]" (pat "a" c) (pat "b" c)
+            chain_compare
+            (List.map2
+               (fun (t, a) (_, b) -> (t, a, b))
+               (args "a" c) (args "b" c)))
+        cs;
+      if List.length cs > 1 then (
+        pf ft "@ @[<v 4>| _ ->@ let idx = function";
+        List.iteri
+          (fun i c ->
+            if c.c_args = [] then pf ft " | %s -> %d" c.c_name i
+            else pf ft " | %s _ -> %d" c.c_name i)
+          cs;
+        pf ft "@ in@ Stdlib.Int.compare (idx a) (idx b)@]");
       pf ft "@]"
 
 (** The printer of the values of the type [ty], as an OCaml expression: the
@@ -1904,13 +2069,31 @@ let types ~sources ft =
     !lang.decls;
   pf ft "@[<v 2>and t = {@ kind : kind;@ ty : ty;@ tag : int;@;<1 -2>}@]@ @ ";
   pf ft "let hash_combine x y = (x * 65599) + y@ @ ";
-  pf ft "let rec equal_t (a : t) (b : t) = Stdlib.Int.equal a.tag b.tag@ @ ";
-  pf ft "and hash_t (a : t) = a.tag@ @ ";
-  pf ft "and compare_t (a : t) (b : t) = Stdlib.Int.compare a.tag b.tag@ @ ";
-  List.iter (fun d -> pf ft "%a@ @ " eq_hash_def d) !lang.decls;
+  if !lang.hashcons = `Off then (
+    pf ft
+      "@[<v 2>let rec equal_t (a : t) (b : t) =@ a == b@ || (Stdlib.Int.equal \
+       a.tag b.tag && equal_kind a.kind b.kind@ && equal_ty a.ty b.ty)@]@ @ ";
+    pf ft "and hash_t (a : t) = a.tag@ @ ";
+    pf ft
+      "@[<v 2>and compare_t (a : t) (b : t) =@ if a == b then 0@ else@ let c = \
+       Stdlib.Int.compare a.tag b.tag in@ if c <> 0 then c@ else@ let c = \
+       compare_kind a.kind b.kind in@ if c <> 0 then c else compare_ty a.ty \
+       b.ty@]@ @ ";
+    List.iter
+      (fun d -> pf ft "%a@ @ %a@ @ " eq_hash_def d compare_def d)
+      !lang.decls)
+  else (
+    pf ft "let rec equal_t (a : t) (b : t) = Stdlib.Int.equal a.tag b.tag@ @ ";
+    pf ft "and hash_t (a : t) = a.tag@ @ ";
+    pf ft "and compare_t (a : t) (b : t) = Stdlib.Int.compare a.tag b.tag@ @ ";
+    List.iter (fun d -> pf ft "%a@ @ " eq_hash_def d) !lang.decls);
   pf ft "(* Not safe across domains (TODO). *)@ ";
   pf ft "@[<v 2>let node : kind -> ty -> t =@ ";
   (match !lang.hashcons with
+  | `Off ->
+      pf ft
+        "fun kind ty ->@ { kind; ty; tag = hash_combine (hash_kind kind) \
+         (hash_ty ty) }@]@ @ "
   | `Weak ->
       pf ft
         "@[<v 2>let module H = Stdlib.Weak.Make (struct@ type nonrec t = t@ ";

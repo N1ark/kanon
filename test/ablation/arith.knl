@@ -1,0 +1,9 @@
+node Int of int : TInt
+notation Int
+node Var of int : TInt
+node Plus : TInt -> TInt -> TInt [@comm]
+node Minus : TInt -> TInt -> TInt
+sort TInt
+
+infix "+" = Plus, add
+infix "-" = Minus, sub

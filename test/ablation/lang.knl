@@ -1,0 +1,4 @@
+[@@@ocaml_prims "Ab_prims"]
+
+use builtin "bool"
+use "arith"

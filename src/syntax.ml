@@ -224,9 +224,9 @@ type lang = {
   ocaml_open : string list;
       (** [[@@@ocaml_open "M"]]: OCaml modules opened at the top of the
           generated files of a language ([types.ml], [rules.ml], [typed.ml]) *)
-  hashcons : [ `Ephemeron | `Weak | `Strong ];
-      (** [[@@@hashcons "ephemeron" | "weak" | "strong"]]: the hash-consing
-          table used by [node] *)
+  hashcons : [ `Ephemeron | `Weak | `Strong | `Off ];
+      (** [[@@@hashcons "ephemeron" | "weak" | "strong" | "off"]]: the
+          hash-consing table used by [node] *)
   traversals : bool;
       (** [[@@@traversals]]: [ocaml] also generates the traversals of the terms
           and of the sorts (see [Gen_ocaml.traversals]) *)

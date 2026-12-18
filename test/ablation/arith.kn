@@ -1,0 +1,10 @@
+rule add : Plus (a, b) =
+  | lits: Int x + Int y ->
+      (* nested match must not be instrumented as a rule arm *)
+      let z = match x = 0 with | true -> y | false -> x + y in
+      Int z
+  | zero: x + 0 -> x
+
+rule sub : Minus (a, b) =
+  | lits: Int x - Int y -> Int (x - y)
+  | same: x - x -> Int 0
