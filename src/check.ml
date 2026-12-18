@@ -475,7 +475,7 @@ let result_head c =
 
 (** The type of the argument of the notation [c]: [int] or [bool]. *)
 let notation_ty c =
-  match find_constr c with Some { c_args = [ Arg t ]; _ } -> t | _ -> TInt
+  match find_constr c with Some { c_args = Arg t :: _; _ } -> t | _ -> TInt
 
 (** The notation that the literal [what] of a pattern stands for: among the
     notations of its kind ([`Int] for numerals, [`Bool] for [true] and [false],
@@ -585,7 +585,12 @@ and pat' ~sort (expected : Syntax.ty) (p : pattern) : Syntax.pat =
   (* the literal [arg] of the notation that [what] resolves to *)
   let literal ~what ~lit (arg : pattern) =
     let c = Option.get (find_constr (resolve_notation loc ~what ~lit ~sort)) in
-    mk (PConstr (c, [ pat (arg_ty (List.hd c.c_args)) arg ]))
+    let wild a = { p = PAny; pty = arg_ty a; ploc = loc; pid = next_pid () } in
+    mk
+      (PConstr
+         ( c,
+           pat (arg_ty (List.hd c.c_args)) arg :: List.map wild (List.tl c.c_args)
+         ))
   in
   match p.ppat_desc with
   | Ppat_constant (Pconst_integer (s, None)) when expected = TTerm ->
@@ -3374,8 +3379,12 @@ let language (str : structure) =
                  if List.mem c !lang.notations then
                    error loc "notation %s is declared twice" c;
                  match find_constr c with
-                 | Some { c_res = TKind; c_args = [ Arg (TInt | TBool) ]; _ }
-                   when not (List.mem c !lang.node_kinds) ->
+                 | Some { c_res = TKind; c_args = Arg t :: rest; _ }
+                   when (not (List.mem c !lang.node_kinds))
+                        && (not (Syntax.mentions TTerm t))
+                        && List.for_all
+                             (fun a -> not (Syntax.mentions TTerm (arg_ty a)))
+                             rest ->
                      lang := { !lang with notations = !lang.notations @ [ c ] }
                  | Some _ ->
                      error loc
