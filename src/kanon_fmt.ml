@@ -1308,7 +1308,7 @@ let pp_item ~words ~cs ft (si : structure_item) =
       let pp_ret ft =
         match ret with None -> () | Some t -> pf ft " :@ %a" (pp_typ ~prec:0) t
       in
-      pf ft "@[<hv 2>@[<hov 2>fn %s%a%t%a@] =@ %a@]" name pp_param_groups ps
+      pf ft "@[<hv 2>@[<hov 2>fn %s%a%t%a =@]@ %a@]" name pp_param_groups ps
         pp_ret pp_decl_attrs attrs
         (pp_expr ~words ~cs ~prec:0) body
   | _ -> Pprintast.structure ft [ si ]
