@@ -58,6 +58,25 @@
 (rule
  (copy gen_no_rules/Generated/rules.ml no_rules_rules.gen.ml))
 
+(rule
+ (deps lang.knl arith.knl arith.kn groups.map)
+ (targets
+  (dir gen_no_r1))
+ (action
+  (run
+   %{bin:kanon}
+   ocaml
+   --group-map=groups.map
+   --disable-group=R1
+   gen_no_r1
+   lang.knl)))
+
+(rule
+ (copy gen_no_r1/Generated/types.ml no_r1_types.gen.ml))
+
+(rule
+ (copy gen_no_r1/Generated/rules.ml no_r1_rules.gen.ml))
+
 (test
  (name main)
  (libraries zarith yojson)
@@ -71,4 +90,6 @@
   no_comm_types.gen.ml
   no_comm_rules.gen.ml
   no_rules_types.gen.ml
-  no_rules_rules.gen.ml))
+  no_rules_rules.gen.ml
+  no_r1_types.gen.ml
+  no_r1_rules.gen.ml))

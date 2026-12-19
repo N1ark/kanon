@@ -46,6 +46,18 @@ module No_rules = struct
   [%%include_file "no_rules_rules.gen.ml"]
 end
 
+module No_r1 = struct
+  [%%include_file "no_r1_types.gen.ml"]
+
+  module Ab_prims = struct
+    let v_true = node (Bool true) TBool
+    let v_false = node (Bool false) TBool
+    let sort_by_tag l = List.sort compare_t l
+  end
+
+  [%%include_file "no_r1_rules.gen.ml"]
+end
+
 let test_hashcons_off () =
   let open Hc_off in
   let x1 = Arith.mk_var (Z.of_int 1) in
@@ -147,8 +159,38 @@ let test_instrument_rules () =
       assert (find_entry "Arith.add" "default" = Some ("DEFAULT", 1));
       assert (find_entry "Arith.sub" "same" = Some ("R2", 0)))
 
+let test_no_r1_terminates () =
+  let open No_r1 in
+  let x = Arith.mk_var (Z.of_int 1) in
+  let z1 = Arith.mk_int (Z.of_int 1) in
+  let z2 = Arith.mk_int (Z.of_int 2) in
+  let z3 = Arith.mk_int (Z.of_int 3) in
+  (* Concrete literal trees that would ping-pong without automatic not_is_lit
+     guards must terminate cleanly when R1 is disabled *)
+  let _ = Arith.add (Arith.add z1 z2) z3 in
+  let _ = Bool.eq z1 (Arith.add z2 z3) in
+  let _ = Bool.eq z1 (Arith.sub z2 z3) in
+  (* Symbolic operands still fire the R4/R6 rules cleanly *)
+  let sym_eq = Bool.eq z1 (Arith.add z2 x) in
+  (match sym_eq.kind with
+  | Op2 (Eq, l, r) ->
+      assert (
+        (equal_t l x && match r.kind with Op2 (Minus, _, _) -> true | _ -> false)
+        || (equal_t r x
+           && match l.kind with Op2 (Minus, _, _) -> true | _ -> false))
+  | _ -> assert false);
+  let sym_add = Arith.add (Arith.add x z1) z2 in
+  match sym_add.kind with
+  | Op2 (Plus, l, r) ->
+      assert (
+        (equal_t l x && match r.kind with Op2 (Plus, _, _) -> true | _ -> false)
+        || (equal_t r x
+           && match l.kind with Op2 (Plus, _, _) -> true | _ -> false))
+  | _ -> assert false
+
 let () =
   test_hashcons_off ();
   test_no_comm_order ();
   test_no_rules ();
-  test_instrument_rules ()
+  test_instrument_rules ();
+  test_no_r1_terminates ()

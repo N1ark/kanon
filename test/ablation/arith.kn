@@ -4,7 +4,12 @@ rule add : Plus (a, b) =
       let z = match x = 0 with | true -> y | false -> x + y in
       Int z
   | zero: x + 0 -> x
+  | add_const: (x + (Int _ as c1)) + (Int _ as c2) -> x + (c1 + c2)
 
 rule sub : Minus (a, b) =
   | lits: Int x - Int y -> Int (x - y)
   | same: x - x -> Int 0
+
+extend rule Bool.eq =
+  | add_lit: (Int _ as c) == (Int _ as l) + r -> c - l == r
+  | sub_lit_r: (Int _ as c) == l - (Int _ as r) -> c + r == l

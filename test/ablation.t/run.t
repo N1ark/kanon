@@ -92,13 +92,12 @@ Bool.distinct.default with raw unsorted Distinct l.
         | _ -> (node (OpN (Distinct, l)) TBool)
         )
 
-Safety guard rejects disabling R1 while R4 (or R6) is enabled unless
---allow-unsafe-ablation is passed.
+Disabling R1 while R4/R6 is enabled now succeeds automatically by inserting
+not-literal guards on arms whose RHS calls disabled constant-folding rules on
+literals (preventing infinite ping-pong recursion).
 
   $ kanon ocaml --group-map=full.map --disable-group=R1 out-no-r1 lang.knl
-  kanon: unsafe ablation: disabling R1 while R4 or R6 is enabled can cause infinite recursion (Bv.div.mul_lits, Bool.eq.{neg_lit,not_lit,add_lit,sub_lit_r,sub_lit_l}); pass --allow-unsafe-ablation to override
-  [1]
-  $ kanon ocaml --group-map=full.map --disable-group=R1 --allow-unsafe-ablation out-no-r1 lang.knl
+  $ kanon ocaml --group-map=full.map --disable-group=R1 --allow-unsafe-ablation out-no-r1-compat lang.knl
 
 Disabling CORE or mixing --disable-group and --only-group is rejected.
 
