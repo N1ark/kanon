@@ -68,6 +68,12 @@ type constr = {
   c_scala_bool : (string * string) option;
       (** [[@scala "C" "T" "F"]]: singleton Scala objects for [true] and [false]
           of a boolean leaf node *)
+  c_cpp : string option;
+      (** [[@cpp "C"]]: the C++ constructor/trait name of a node, sort, or
+          variant constructor *)
+  c_cpp_bool : (string * string) option;
+      (** [[@cpp "C" "T" "F"]]: singleton C++ trait names for [true] and [false]
+          of a boolean leaf node *)
 }
 
 (** A type of the language: generated ([kind], [ty] and the types of operators),
@@ -79,6 +85,7 @@ type decl = {
           record or a variant re-exports *)
   d_scala : string option;
       (** [[@scala]]: the Scala type of an abstract type *)
+  d_cpp : string option;  (** [[@cpp]]: the C++ type of an abstract type *)
   d_lean : string option;
       (** the Lean type, if it is not the Kanon name, CamelCased ([[@lean]]) *)
   d_eq : bool;
@@ -262,6 +269,42 @@ type lang = {
   scala_prim_impls : (string * string) list;
       (** [[@@@scala_prim "Mod.p" "e"]]: maps a primitive or oracle (from any
           module) to Scala expression [e] *)
+  cpp_namespace : string option;
+      (** [[@@@cpp_namespace "a::b"]]: the C++ namespace of the generated header
+          ([kanon] by default) *)
+  cpp_header : string option;
+      (** [[@@@cpp_header "Name"]]: the generated C++ header name
+          ([GeneratedRules] by default, writing [Name.hpp]) *)
+  cpp_includes : string list;
+      (** [[@@@cpp_include "<h>"]]: C++ [#include] directives at the top of the
+          generated header *)
+  cpp_prims : string option;
+      (** [[@@@cpp_prims "M"]]: the C++ namespace/struct of the primitives *)
+  cpp_term : string option;
+      (** [[@@@cpp_term "HostTerm"]]: an existing host C++ term type; switches
+          [kanon cpp] to host-term traits/template adapter mode *)
+  cpp_ty : string option;
+      (** [[@@@cpp_ty "HostSort"]]: the C++ type of sorts in host-term mode *)
+  cpp_tag_le : string option;
+      (** [[@@@cpp_tag_le "e"]]: C++ callable expression for [tag_le] in
+          commutative ordering *)
+  cpp_type_of : string option;
+      (** [[@@@cpp_type_of "e"]]: C++ callable expression for [type_of] *)
+  cpp_constrs : (string * string) list;
+      (** [[@@@cpp_constr "C" "S"]]: maps Kanon constructor [C] (from any
+          module) to C++ constructor/trait name [S] *)
+  cpp_bools : (string * (string * string)) list;
+      (** [[@@@cpp_constr "C" "S" "T" "F"]]: singleton C++ trait names for
+          [true]/[false] of boolean leaf [C] *)
+  cpp_types : (string * string) list;
+      (** [[@@@cpp_type "t" "CppType"]]: maps abstract type [t] (from any
+          module) to C++ type [CppType] *)
+  cpp_prim_impls : (string * string) list;
+      (** [[@@@cpp_prim "Mod.p" "e"]]: maps a primitive or oracle (from any
+          module) to C++ expression [e] *)
+  cpp_int : [ `Auto | `Gmp | `Int64 ];
+      (** [[@@@cpp_int "gmp" | "int64"]]: integer representation ([mpz_class]
+          via [<gmpxx.h>] or [int64_t]) *)
   hashcons : [ `Ephemeron | `Weak | `Strong | `Off ];
       (** [[@@@hashcons "ephemeron" | "weak" | "strong" | "off"]]: the
           hash-consing table used by [node] *)
@@ -311,6 +354,19 @@ let lang =
       scala_constrs = [];
       scala_bools = [];
       scala_prim_impls = [];
+      cpp_namespace = None;
+      cpp_header = None;
+      cpp_includes = [];
+      cpp_prims = None;
+      cpp_term = None;
+      cpp_ty = None;
+      cpp_tag_le = None;
+      cpp_type_of = None;
+      cpp_constrs = [];
+      cpp_bools = [];
+      cpp_types = [];
+      cpp_prim_impls = [];
+      cpp_int = `Auto;
       hashcons = `Ephemeron;
       traversals = false;
       operators = [];
@@ -558,6 +614,9 @@ type prim = {
           the scope of the types, instead of the module of the primitives *)
   pscala : string option;
       (** [[@scala "e"]]: the Scala expression that implements the primitive or
+          oracle *)
+  pcpp : string option;
+      (** [[@cpp "e"]]: the C++ expression that implements the primitive or
           oracle *)
 }
 

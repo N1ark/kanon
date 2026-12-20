@@ -2777,6 +2777,7 @@ let constructor ~comm_locs ?kind res (cd : constructor_declaration) =
        "lean_proofs";
        "pp";
        "scala";
+       "cpp";
      ]
     @ law_attrs)
     attrs;
@@ -2849,6 +2850,17 @@ let constructor ~comm_locs ?kind res (cd : constructor_declaration) =
               "expected [@scala \"Name\"] or [@scala \"Name\" \"True\" \
                \"False\"]")
   in
+  let c_cpp, c_cpp_bool =
+    match find_attr "cpp" attrs with
+    | None -> (None, None)
+    | Some a -> (
+        match strings_attr a with
+        | [ s ] -> (Some s, None)
+        | [ s; t_name; f_name ] -> (Some s, Some (t_name, f_name))
+        | _ ->
+            error a.attr_loc
+              "expected [@cpp \"Name\"] or [@cpp \"Name\" \"True\" \"False\"]")
+  in
   let c =
     {
       c_name = name;
@@ -2858,6 +2870,8 @@ let constructor ~comm_locs ?kind res (cd : constructor_declaration) =
       c_loc = loc;
       c_scala;
       c_scala_bool;
+      c_cpp;
+      c_cpp_bool;
     }
   in
   let l = !lang in
@@ -3024,12 +3038,13 @@ let generated_type name =
           (String.sub name 2 (String.length name - 2)))
 
 (** A type of the language, without constructors yet. *)
-let new_decl ?(loc = Location.none) ?doc ?ocaml ?scala ?lean ?(eq = true) ?equal
-    ?hash ?pp ?(no_lean = false) name =
+let new_decl ?(loc = Location.none) ?doc ?ocaml ?scala ?cpp ?lean ?(eq = true)
+    ?equal ?hash ?pp ?(no_lean = false) name =
   {
     d_name = name;
     d_ocaml = ocaml;
     d_scala = scala;
+    d_cpp = cpp;
     d_lean = lean;
     d_eq = eq;
     d_equal = equal;
@@ -3194,6 +3209,80 @@ let language (str : structure) =
                    | "scala_prim", _ ->
                        error a.attr_loc
                          "[@@@@@@scala_prim] expects \"Mod.name\" \"expr\""
+                   | "cpp_namespace", [ p ] ->
+                       lang := { !lang with cpp_namespace = Some p };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_header", [ m ] ->
+                       lang := { !lang with cpp_header = Some m };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_include", [ m ] ->
+                       lang :=
+                         {
+                           !lang with
+                           cpp_includes = !lang.cpp_includes @ [ m ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_prims", [ m ] ->
+                       lang := { !lang with cpp_prims = Some m };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_term", [ t ] ->
+                       lang := { !lang with cpp_term = Some t };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_ty", [ t ] ->
+                       lang := { !lang with cpp_ty = Some t };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_tag_le", [ e ] ->
+                       lang := { !lang with cpp_tag_le = Some e };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_type_of", [ e ] ->
+                       lang := { !lang with cpp_type_of = Some e };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_constr", [ c; s ] ->
+                       lang :=
+                         {
+                           !lang with
+                           cpp_constrs = !lang.cpp_constrs @ [ (c, s) ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_constr", [ c; s; t_name; f_name ] ->
+                       lang :=
+                         {
+                           !lang with
+                           cpp_constrs = !lang.cpp_constrs @ [ (c, s) ];
+                           cpp_bools =
+                             !lang.cpp_bools @ [ (c, (t_name, f_name)) ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_constr", _ ->
+                       error a.attr_loc
+                         "[@@@@@@cpp_constr] expects \"C\" \"CppName\" or \
+                          \"C\" \"CppName\" \"True\" \"False\""
+                   | "cpp_type", [ t; c ] ->
+                       lang :=
+                         { !lang with cpp_types = !lang.cpp_types @ [ (t, c) ] };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_type", _ ->
+                       error a.attr_loc
+                         "[@@@@@@cpp_type] expects \"type_name\" \"CppType\""
+                   | "cpp_prim", [ p; e ] ->
+                       lang :=
+                         {
+                           !lang with
+                           cpp_prim_impls = !lang.cpp_prim_impls @ [ (p, e) ];
+                         };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_prim", _ ->
+                       error a.attr_loc
+                         "[@@@@@@cpp_prim] expects \"Mod.name\" \"expr\""
+                   | "cpp_int", [ ("gmp" | "mpz_class") ] ->
+                       lang := { !lang with cpp_int = `Gmp };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_int", [ ("int64" | "int64_t") ] ->
+                       lang := { !lang with cpp_int = `Int64 };
+                       Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
+                   | "cpp_int", _ ->
+                       error a.attr_loc
+                         "[@@@@@@cpp_int] expects \"gmp\" or \"int64\""
                    | "hashcons", [ "strong" ] ->
                        lang := { !lang with hashcons = `Strong };
                        Right (Ast_builder.Default.eunit ~loc:a.attr_loc, a, None)
@@ -3296,6 +3385,7 @@ let language (str : structure) =
               [
                 "ocaml";
                 "scala";
+                "cpp";
                 "lean";
                 "noeq";
                 "equal";
@@ -3338,7 +3428,7 @@ let language (str : structure) =
             in
             let d =
               new_decl ~loc ?doc ?ocaml:(attr "ocaml") ?scala:(attr "scala")
-                ?lean:(attr "lean")
+                ?cpp:(attr "cpp") ?lean:(attr "lean")
                 ~eq:(not (has_attr "noeq" td.ptype_attributes))
                 ?equal:(attr "equal") ?hash:(attr "hash") ?pp:(attr "pp")
                 ~no_lean name
@@ -3488,6 +3578,8 @@ let language (str : structure) =
                   c_loc = Location.none;
                   c_scala = None;
                   c_scala_bool = None;
+                  c_cpp = None;
+                  c_cpp_bool = None;
                 };
               ];
           node_kinds = !lang.node_kinds @ [ c ];
@@ -5557,7 +5649,9 @@ let program (str : structure) : program =
                               reject_no_lean
                                 "an oracle is a parameter of the Lean model"
                                 attrs;
-                            check_attrs [ "no_lean"; "ocaml"; "scala" ] attrs;
+                            check_attrs
+                              [ "no_lean"; "ocaml"; "scala"; "cpp" ]
+                              attrs;
                             has_attr "no_lean" attrs);
                          pret_sort = prim_ret_sort vd.pval_name.txt vd.pval_type;
                          pocaml =
@@ -5566,6 +5660,9 @@ let program (str : structure) : program =
                          pscala =
                            Option.map string_attr
                              (find_attr "scala" vd.pval_attributes);
+                         pcpp =
+                           Option.map string_attr
+                             (find_attr "cpp" vd.pval_attributes);
                        },
                        vd.pval_name.loc )
                      :: prims,

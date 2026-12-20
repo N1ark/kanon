@@ -1,7 +1,7 @@
-(** [kanon ocaml [--check] DIR FILE...] and [kanon lean [--check] DIR FILE...]
-    generate, from the Kanon rules in the [.kn] files, written in the language
-    declared by the [.knl] files (a language and the modules it is made of),
-    with the modules that they use:
+(** [kanon ocaml|scala|cpp|lean [--check] DIR FILE...] generates, from the Kanon
+    rules in the [.kn] files, written in the language declared by the [.knl]
+    files (a language and the modules it is made of), with the modules that they
+    use:
     - [kanon ocaml] writes the OCaml in [DIR/Generated]: the types of the
       language ([types.ml]), the implementation of the rules ([rules.ml]), the
       typed interface of their smart constructors, where terms are typed by the

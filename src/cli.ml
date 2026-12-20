@@ -21,6 +21,12 @@ let usage err =
      \                   [--no-rules] [--no-comm-order]\n\
      \                   [--instrument-rules] [--allow-unsafe-ablation]\n\
      \                   DIR FILE...\n\
+     \       kanon cpp [--check] [--group-map=FILE]\n\
+     \                 [--disable-group=G]... [--only-group=G]...\n\
+     \                 [--no-rules] [--no-comm-order]\n\
+     \                 [--hashcons=strong|off]\n\
+     \                 [--instrument-rules] [--allow-unsafe-ablation]\n\
+     \                 DIR FILE...\n\
      \       kanon lean [--check] DIR FILE...\n\
      \       kanon fmt [--check] FILE...\n\
      \       kanon lsp\n\
@@ -272,6 +278,19 @@ let scala ?(ablation = Ablation.default) ~check ~err dir ~lang ~sources prog =
   generated_all ~cmd:"scala" ~check ~err dir
     [ ("Generated", [ ("Generated/" ^ file, text) ]) ]
 
+(** [kanon cpp [--check] DIR]: writes in [dir/Generated] the C++20 header-only
+    implementation of the language and its rules ([GeneratedRules.hpp], or the
+    file of [[@@@cpp_header]]). *)
+let cpp ?(ablation = Ablation.default) ~check ~err dir ~lang ~sources prog =
+  let p = Ablation.filter_program ablation (Lazy.force prog) in
+  let file = Gen_cpp.file_name () in
+  let text =
+    to_string (fun ft ->
+        Gen_cpp.program ~ablation ~sources:(lang @ sources) ft p)
+  in
+  generated_all ~cmd:"cpp" ~check ~err dir
+    [ ("Generated", [ ("Generated/" ^ file, text) ]) ]
+
 (** What the files given on the command line make: the declarations of the
     language, the rules, and where they come from. *)
 type loaded = {
@@ -387,18 +406,25 @@ let run args out err =
                       Out_channel.output_string oc formatted))
             files;
           if !ok then 0 else 1
-      | cmd :: args when cmd = "ocaml" || cmd = "scala" || cmd = "lean" ->
-          let is_codegen = cmd = "ocaml" || cmd = "scala" in
+      | cmd :: args
+        when cmd = "ocaml" || cmd = "scala" || cmd = "cpp" || cmd = "lean" ->
+          let is_codegen = cmd = "ocaml" || cmd = "scala" || cmd = "cpp" in
           let parse_hashcons = function
             | "strong" -> `Strong
-            | "ephemeron" -> `Ephemeron
-            | "weak" -> `Weak
+            | "ephemeron" when cmd = "ocaml" -> `Ephemeron
+            | "weak" when cmd = "ocaml" -> `Weak
             | "off" -> `Off
             | s ->
-                fail
-                  "invalid --hashcons value %S (expected strong, ephemeron, \
-                   weak or off)"
-                  s
+                if cmd = "cpp" then
+                  fail
+                    "invalid --hashcons value %S for cpp (expected strong or \
+                     off)"
+                    s
+                else
+                  fail
+                    "invalid --hashcons value %S (expected strong, ephemeron, \
+                     weak or off)"
+                    s
           in
           let split_groups s =
             let gs =
@@ -446,7 +472,7 @@ let run args out err =
                 flags check sig_ group_map_path disable
                   (only @ split_groups g)
                   no_rules no_comm hashcons instrument allow_unsafe rest
-            | "--hashcons" :: hc :: rest when cmd = "ocaml" ->
+            | "--hashcons" :: hc :: rest when cmd = "ocaml" || cmd = "cpp" ->
                 flags check sig_ group_map_path disable only no_rules no_comm
                   (Some (parse_hashcons hc))
                   instrument allow_unsafe rest
@@ -472,7 +498,7 @@ let run args out err =
                               rest
                         | None -> (
                             match strip_prefix "--hashcons=" arg with
-                            | Some hc when cmd = "ocaml" ->
+                            | Some hc when cmd = "ocaml" || cmd = "cpp" ->
                                 flags check sig_ group_map_path disable only
                                   no_rules no_comm
                                   (Some (parse_hashcons hc))
@@ -533,6 +559,9 @@ let run args out err =
             else if cmd = "scala" then (
               if sources = [] then raise Usage;
               scala ~ablation ~check ~err dir ~lang ~sources prog)
+            else if cmd = "cpp" then (
+              if sources = [] then raise Usage;
+              cpp ~ablation ~check ~err dir ~lang ~sources prog)
             else
               let has_proof r path =
                 Sys.file_exists
