@@ -14,18 +14,18 @@ let usage err =
      \                   [--disable-group=G]... [--only-group=G]...\n\
      \                   [--no-rules] [--no-comm-order]\n\
      \                   [--hashcons=strong|ephemeron|weak|off]\n\
-     \                   [--instrument-rules] [--allow-unsafe-ablation]\n\
+     \                   [--instrument-rules]\n\
      \                   DIR FILE...\n\
      \       kanon scala [--check] [--group-map=FILE]\n\
      \                   [--disable-group=G]... [--only-group=G]...\n\
      \                   [--no-rules] [--no-comm-order]\n\
-     \                   [--instrument-rules] [--allow-unsafe-ablation]\n\
+     \                   [--instrument-rules]\n\
      \                   DIR FILE...\n\
      \       kanon cpp [--check] [--group-map=FILE]\n\
      \                 [--disable-group=G]... [--only-group=G]...\n\
      \                 [--no-rules] [--no-comm-order]\n\
      \                 [--hashcons=strong|off]\n\
-     \                 [--instrument-rules] [--allow-unsafe-ablation]\n\
+     \                 [--instrument-rules]\n\
      \                 DIR FILE...\n\
      \       kanon lean [--check] DIR FILE...\n\
      \       kanon fmt [--check] FILE...\n\
@@ -392,14 +392,13 @@ let run args out err =
             (fun file ->
               let src =
                 try read_file file
-                with Sys_error m ->
-                  raise (Check.Error (Location.none, m))
+                with Sys_error m -> raise (Check.Error (Location.none, m))
               in
               let formatted = Kanon_fmt.format_string ~file src in
               if formatted <> src then
                 if check then (
-                  Format.fprintf err "kanon: %s is not formatted (run kanon fmt)@."
-                    file;
+                  Format.fprintf err
+                    "kanon: %s is not formatted (run kanon fmt)@." file;
                   ok := false)
                 else
                   Out_channel.with_open_bin file (fun oc ->
@@ -441,68 +440,63 @@ let run args out err =
             else None
           in
           let rec flags check sig_ group_map_path disable only no_rules no_comm
-              hashcons instrument allow_unsafe = function
+              hashcons instrument = function
             | "--check" :: rest when not check ->
                 flags true sig_ group_map_path disable only no_rules no_comm
-                  hashcons instrument allow_unsafe rest
+                  hashcons instrument rest
             | "--sig" :: rest when cmd = "ocaml" && not sig_ ->
                 flags check true group_map_path disable only no_rules no_comm
-                  hashcons instrument allow_unsafe rest
+                  hashcons instrument rest
             | "--no-rules" :: rest when is_codegen ->
                 flags check sig_ group_map_path disable only true no_comm
-                  hashcons instrument allow_unsafe rest
+                  hashcons instrument rest
             | "--no-comm-order" :: rest when is_codegen ->
                 flags check sig_ group_map_path disable only no_rules true
-                  hashcons instrument allow_unsafe rest
+                  hashcons instrument rest
             | "--instrument-rules" :: rest when is_codegen ->
                 flags check sig_ group_map_path disable only no_rules no_comm
-                  hashcons true allow_unsafe rest
-            | "--allow-unsafe-ablation" :: rest when is_codegen ->
-                flags check sig_ group_map_path disable only no_rules no_comm
-                  hashcons instrument true rest
+                  hashcons true rest
             | "--group-map" :: p :: rest
               when is_codegen && group_map_path = None ->
                 flags check sig_ (Some p) disable only no_rules no_comm hashcons
-                  instrument allow_unsafe rest
+                  instrument rest
             | "--disable-group" :: g :: rest when is_codegen ->
                 flags check sig_ group_map_path
                   (disable @ split_groups g)
-                  only no_rules no_comm hashcons instrument allow_unsafe rest
+                  only no_rules no_comm hashcons instrument rest
             | "--only-group" :: g :: rest when is_codegen ->
                 flags check sig_ group_map_path disable
                   (only @ split_groups g)
-                  no_rules no_comm hashcons instrument allow_unsafe rest
+                  no_rules no_comm hashcons instrument rest
             | "--hashcons" :: hc :: rest when cmd = "ocaml" || cmd = "cpp" ->
                 flags check sig_ group_map_path disable only no_rules no_comm
                   (Some (parse_hashcons hc))
-                  instrument allow_unsafe rest
+                  instrument rest
             | arg :: rest when is_codegen && String.starts_with ~prefix:"--" arg
               -> (
                 match strip_prefix "--group-map=" arg with
                 | Some p when group_map_path = None ->
                     flags check sig_ (Some p) disable only no_rules no_comm
-                      hashcons instrument allow_unsafe rest
+                      hashcons instrument rest
                 | _ -> (
                     match strip_prefix "--disable-group=" arg with
                     | Some g ->
                         flags check sig_ group_map_path
                           (disable @ split_groups g)
-                          only no_rules no_comm hashcons instrument allow_unsafe
-                          rest
+                          only no_rules no_comm hashcons instrument rest
                     | None -> (
                         match strip_prefix "--only-group=" arg with
                         | Some g ->
                             flags check sig_ group_map_path disable
                               (only @ split_groups g)
-                              no_rules no_comm hashcons instrument allow_unsafe
-                              rest
+                              no_rules no_comm hashcons instrument rest
                         | None -> (
                             match strip_prefix "--hashcons=" arg with
                             | Some hc when cmd = "ocaml" || cmd = "cpp" ->
                                 flags check sig_ group_map_path disable only
                                   no_rules no_comm
                                   (Some (parse_hashcons hc))
-                                  instrument allow_unsafe rest
+                                  instrument rest
                             | _ -> raise Usage))))
             | arg :: _ when String.starts_with ~prefix:"--" arg -> raise Usage
             | dir :: files ->
@@ -515,7 +509,6 @@ let run args out err =
                   no_comm,
                   hashcons,
                   instrument,
-                  allow_unsafe,
                   dir,
                   files )
             | [] -> raise Usage
@@ -529,10 +522,9 @@ let run args out err =
                 no_comm_order,
                 hashcons,
                 instrument_rules,
-                allow_unsafe,
                 dir,
                 files ) =
-            flags false false None [] [] false false None false false args
+            flags false false None [] [] false false None false args
           in
           let group_map = Option.map Ablation.load_group_map group_map_path in
           let ablation : Ablation.config =
@@ -543,7 +535,6 @@ let run args out err =
               no_rules;
               no_comm_order;
               instrument_rules;
-              allow_unsafe;
             }
           in
           if is_codegen && not sig_ then Ablation.validate_config ablation;

@@ -103,11 +103,22 @@ let test_no_comm_order () =
 let test_no_rules () =
   let open No_rules in
   let x = Arith.mk_var (Z.of_int 1) in
+  let y = Arith.mk_var (Z.of_int 2) in
   let z0 = Arith.mk_int Z.zero in
   let res = Arith.add x z0 in
   (* Rule stripped: x + 0 stays raw Plus(x, 0) *)
   assert (not (equal_t res x));
   (match res.kind with Op2 (Plus, _, _) -> () | _ -> assert false);
+  (* --no-rules also disables @comm operand ordering *)
+  let xy = Arith.add x y in
+  let yx = Arith.add y x in
+  assert (not (equal_t xy yx));
+  (match xy.kind with
+  | Op2 (Plus, l, r) -> assert (equal_t l x && equal_t r y)
+  | _ -> assert false);
+  (match yx.kind with
+  | Op2 (Plus, l, r) -> assert (equal_t l y && equal_t r x)
+  | _ -> assert false);
   (* CORE Bool.eq_untyped still rejects ill-typed equality *)
   let ill = Bool.eq_untyped x Bool.v_true in
   assert (equal_t ill Bool.v_false)
@@ -175,7 +186,8 @@ let test_no_r1_terminates () =
   (match sym_eq.kind with
   | Op2 (Eq, l, r) ->
       assert (
-        (equal_t l x && match r.kind with Op2 (Minus, _, _) -> true | _ -> false)
+        (equal_t l x
+        && match r.kind with Op2 (Minus, _, _) -> true | _ -> false)
         || (equal_t r x
            && match l.kind with Op2 (Minus, _, _) -> true | _ -> false))
   | _ -> assert false);
@@ -183,7 +195,8 @@ let test_no_r1_terminates () =
   match sym_add.kind with
   | Op2 (Plus, l, r) ->
       assert (
-        (equal_t l x && match r.kind with Op2 (Plus, _, _) -> true | _ -> false)
+        (equal_t l x
+        && match r.kind with Op2 (Plus, _, _) -> true | _ -> false)
         || (equal_t r x
            && match l.kind with Op2 (Plus, _, _) -> true | _ -> false))
   | _ -> assert false

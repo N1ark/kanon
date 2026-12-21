@@ -97,7 +97,40 @@ not-literal guards on arms whose RHS calls disabled constant-folding rules on
 literals (preventing infinite ping-pong recursion).
 
   $ kanon ocaml --group-map=full.map --disable-group=R1 out-no-r1 lang.knl
-  $ kanon ocaml --group-map=full.map --disable-group=R1 --allow-unsafe-ablation out-no-r1-compat lang.knl
+
+Disabling a specialized literal arm (like Int 0 + Int y) while the general
+literal-folding arm (Int x + Int y) remains enabled must NOT mark the rule as a
+lost constant fold.
+
+  $ cat > spec_ext.kn <<'EOF'
+  > rule add : Plus (a, b) =
+  >   | zero_l: Int 0 + Int y -> Int y
+  >   | lits: Int x + Int y -> Int (x + y)
+  >   | assoc: (x + (Int _ as c1)) + (Int _ as c2) -> x + (c1 + c2)
+  > 
+  > rule lt : Lt (a, b) =
+  >   | same: x < x -> Bool.v_false
+  > EOF
+  $ cat > spec_lang.knl <<'EOF'
+  > [@@@ocaml_prims "Prims"]
+  > use builtin "bool"
+  > use "ext"
+  > EOF
+  $ mv ext.kn ext.kn.orig && cp spec_ext.kn ext.kn
+  $ cat > spec.map <<'EOF'
+  > @comm = R3
+  > Bool.eq_untyped.* = CORE
+  > Bool.* = R2
+  > Ext.add.zero_l = R2
+  > Ext.add.lits = R1
+  > Ext.add.assoc = R4
+  > Ext.lt.same = R2
+  > EOF
+  $ kanon ocaml --group-map=spec.map --disable-group=R2 out-no-r2 lang.knl
+  $ grep -c 'kanon__ab_' out-no-r2/Generated/rules.ml
+  0
+  [1]
+  $ mv ext.kn.orig ext.kn
 
 Disabling CORE or mixing --disable-group and --only-group is rejected.
 
@@ -108,10 +141,10 @@ Disabling CORE or mixing --disable-group and --only-group is rejected.
   kanon: --disable-group and --only-group are mutually exclusive
   [1]
 
---no-rules + --no-comm-order produces pure raw constructors (except CORE
-Bool.eq_untyped) with no mk_commut_binop.
+--no-rules alone disables @comm too and produces pure raw constructors (except
+CORE Bool.eq_untyped) with no mk_commut_binop.
 
-  $ kanon ocaml --no-rules --no-comm-order out-raw lang.knl
+  $ kanon ocaml --no-rules out-raw lang.knl
   $ grep -c 'mk_commut_binop' out-raw/Generated/rules.ml
   0
   [1]

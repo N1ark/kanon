@@ -21,7 +21,6 @@ type config = {
   no_rules : bool;
   no_comm_order : bool;
   instrument_rules : bool;
-  allow_unsafe : bool;
 }
 
 let default : config =
@@ -32,7 +31,6 @@ let default : config =
     no_rules = false;
     no_comm_order = false;
     instrument_rules = false;
-    allow_unsafe = false;
   }
 
 let has_whitespace s =
@@ -138,6 +136,7 @@ let group_enabled (cfg : config) (g : string) : bool =
 
 let effective_no_comm_order (cfg : config) : bool =
   cfg.no_comm_order
+  || cfg.no_rules
   ||
   match cfg.group_map with
   | Some { comm = Some g; _ }
@@ -169,21 +168,32 @@ let validate_config (cfg : config) : unit =
         cfg.only_groups
 
 let is_lit_constr (c : constr) : bool = List.mem c.c_name !lang.notations
-
 let lit_constrs () : constr list = List.filter is_lit_constr !lang.constrs
 
 let rec unwrap_as (p : pat) : pat =
   match p.p with PAs (p', _) -> unwrap_as p' | _ -> p
 
 let is_lit_pat (p : pat) : bool =
-  match (unwrap_as p).p with
-  | PConstr (c, _) -> is_lit_constr c
-  | _ -> false
+  match (unwrap_as p).p with PConstr (c, _) -> is_lit_constr c | _ -> false
 
 let is_literal_only_pat (p : pat) : bool =
   let ps = match p.p with PTuple l -> l | _ -> [ p ] in
   let term_ps = List.filter (fun q -> q.pty = TTerm) ps in
   term_ps <> [] && List.for_all is_lit_pat term_ps
+
+let is_unconstrained_arg (p : pat) : bool =
+  match (unwrap_as p).p with PAny | PVar _ -> true | _ -> false
+
+let is_general_lit_pat (p : pat) : bool =
+  match (unwrap_as p).p with
+  | PConstr (c, args) ->
+      is_lit_constr c && List.for_all is_unconstrained_arg args
+  | _ -> false
+
+let is_general_literal_fold_pat (p : pat) : bool =
+  let ps = match p.p with PTuple l -> l | _ -> [ p ] in
+  let term_ps = List.filter (fun q -> q.pty = TTerm) ps in
+  term_ps <> [] && List.for_all is_general_lit_pat term_ps
 
 let head_op_of_spec (e : expr) : string option =
   match e.e with
@@ -207,7 +217,8 @@ let compute_lit_returning_fns (p : program) : string list =
         returns_lit known b
     | EIf (_, t, f) -> returns_lit known t && returns_lit known f
     | EMatch (_, cases) ->
-        cases <> [] && List.for_all (fun (c : case) -> returns_lit known c.body) cases
+        cases <> []
+        && List.for_all (fun (c : case) -> returns_lit known c.body) cases
     | _ -> false
   in
   let init =
@@ -276,7 +287,10 @@ let calls_lost_fold_on_lits (lost_fns : string list) (lit_fns : string list)
         in
         go lvars body
     | ELet (_, rhs, body) -> go lvars rhs || go lvars body
-    | ELetFun (_, _, a, b) | ENode (a, b) | EBinop (_, a, b) | ECons (a, b)
+    | ELetFun (_, _, a, b)
+    | ENode (a, b)
+    | EBinop (_, a, b)
+    | ECons (a, b)
     | EAssert (a, b) ->
         go lvars a || go lvars b
     | EUnop (_, a) | ESome a | EField (a, _) -> go lvars a
@@ -389,26 +403,26 @@ let guard_case_for_lost_folds ~(lost_ops : string list)
                         walk_pat tp)
                 term_pats
             in
-            if !can_be_all_lits then (
-              match List.rev !vars with
-              | [] -> impossible := true
-              | xs ->
-                  let disj =
-                    List.fold_left
-                      (fun acc x ->
-                        let e = not_is_lit_expr lits x in
-                        match acc with
-                        | None -> Some e
-                        | Some prev ->
-                            Some
-                              {
-                                e = EBinop (Or, prev, e);
-                                ety = TBool;
-                                eloc = Location.none;
-                              })
-                      None xs
-                  in
-                  Option.iter (fun g -> clauses := g :: !clauses) disj);
+            (if !can_be_all_lits then
+               match List.rev !vars with
+               | [] -> impossible := true
+               | xs ->
+                   let disj =
+                     List.fold_left
+                       (fun acc x ->
+                         let e = not_is_lit_expr lits x in
+                         match acc with
+                         | None -> Some e
+                         | Some prev ->
+                             Some
+                               {
+                                 e = EBinop (Or, prev, e);
+                                 ety = TBool;
+                                 eloc = Location.none;
+                               })
+                       None xs
+                   in
+                   Option.iter (fun g -> clauses := g :: !clauses) disj);
             { p with p = PConstr (op_k, op_pat :: term_pats') }
         | PAs (p', x) -> { p with p = PAs (walk_pat p', x) }
         | PTuple l -> { p with p = PTuple (List.map walk_pat l) }
@@ -443,8 +457,7 @@ let guard_case_for_lost_folds ~(lost_ops : string list)
           | None, g -> g
           | Some e, None -> Some e
           | Some e, Some g ->
-              Some
-                { e = EBinop (And, e, g); ety = TBool; eloc = Location.none }
+              Some { e = EBinop (And, e, g); ety = TBool; eloc = Location.none }
         in
         Some { c with pat = pat'; guard = guard' }
 
@@ -500,39 +513,47 @@ let rec strip_comm_order (e : expr) : expr =
 
 let keep_case (cfg : config) (f : fn) (c, g_opt) =
   if is_implicit_default c then true
-  else
-    match g_opt with
-    | Some g -> group_enabled cfg g
-    | None -> f.untyped
+  else match g_opt with Some g -> group_enabled cfg g | None -> f.untyped
 
-let collect_lost_folds (cfg : config) (p : program) :
-    string list * string list =
+let collect_lost_folds (cfg : config) (p : program) : string list * string list
+    =
   let lost_fns = ref [] in
   let lost_ops = ref [] in
   let rec walk f (e : expr) =
     match e.e with
     | EAssert (_, body) | ELet (_, _, body) -> walk f body
     | EMatch (_, cases) ->
-        let dropped_lit =
-          List.exists
+        let cases_with_groups =
+          List.map
             (fun (c : case) ->
               let g =
                 Option.map (fun gm -> resolve_arm gm f.name c) cfg.group_map
               in
-              (not (keep_case cfg f (c, g))) && is_literal_only_pat c.pat)
+              (c, g))
             cases
         in
-        if dropped_lit then (
-          if not (List.mem f.name !lost_fns) then lost_fns := f.name :: !lost_fns;
+        let dropped_lit =
+          List.exists
+            (fun (c, g) ->
+              (not (keep_case cfg f (c, g))) && is_literal_only_pat c.pat)
+            cases_with_groups
+        in
+        let has_kept_general_lit =
+          List.exists
+            (fun (c, g) ->
+              keep_case cfg f (c, g) && is_general_literal_fold_pat c.pat)
+            cases_with_groups
+        in
+        if dropped_lit && not has_kept_general_lit then (
+          if not (List.mem f.name !lost_fns) then
+            lost_fns := f.name :: !lost_fns;
           match head_op_of_spec (Option.get f.spec) with
           | Some op when not (List.mem op !lost_ops) ->
               lost_ops := op :: !lost_ops
           | _ -> ())
     | _ -> ()
   in
-  List.iter
-    (fun (f : fn) -> if Option.is_some f.spec then walk f f.body)
-    p.fns;
+  List.iter (fun (f : fn) -> if Option.is_some f.spec then walk f f.body) p.fns;
   (!lost_fns, !lost_ops)
 
 let filter_rule_fn (cfg : config) ~filtering ~lost_fns ~lost_ops ~lit_fns ~lits
@@ -614,9 +635,7 @@ let filter_program (cfg : config) (p : program) : program =
       if filtering && not cfg.no_rules then collect_lost_folds cfg p
       else ([], [])
     in
-    let lit_fns =
-      if lost_fns <> [] then compute_lit_returning_fns p else []
-    in
+    let lit_fns = if lost_fns <> [] then compute_lit_returning_fns p else [] in
     let lits = if lost_fns <> [] then lit_constrs () else [] in
     let fns =
       List.map
